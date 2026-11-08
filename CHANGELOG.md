@@ -2,6 +2,86 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-08
+
+### Added
+
+- `pyproject.toml`: the SDK installs with `pip` straight from the repository —
+  `pip install "mudra_sdk @ git+https://github.com/kavana-tech/Kavana-SDK.git@<tag-or-commit>"`,
+  or `pip install -e .` from a clone. The native library ships as package
+  data, `pylsl` is the `lsl` extra, and the version is read from
+  `mudra_sdk.__version__`. The `sys.path` style of use (the example apps) is
+  unchanged.
+- Mudra Connect: the Packet Loss tab is now **Sensor Test**. Each sensor row
+  has its ODR, loss badge and Start/Stop as before (Start runs the sensor in
+  packet-loss test mode), and the tab adds a sample-timing view for Mudra
+  Pro and Mudra Ultimate firmware whose test mode also puts each sample's
+  device timestamp on channel 1. That view is decoded
+  from the ordinary ready callbacks, with no SDK change: per-sensor
+  `ts[n+1] − ts[n]` charted against the timestamp; jumps (an interval over a
+  per-sensor threshold — set on Start from the chosen ODR, e.g. EMG 600 µs
+  at 2000 Hz, IMU 800 µs at 1600 Hz, PPG 2800 µs at 400 Hz; editable — or
+  any lost samples, each marked lost vs timing) on the charts and in a log; lost
+  samples, all-time min/max and PC-vs-device clock drift per sensor; and CSV
+  recording of every sample (`sensor, timestamp_us, delta_us, host_time_us,
+  host_delta_us, drift_us, counter, lost_before`) plus `<name>_jumps.csv`.
+  On standard firmware only the packet-loss half runs.
+- Cloud upload of a recording session. `MudraServer.start_upload` opens the
+  session; `upload_json_data` sends a connected device's PC-side JSON
+  recording, and `upload_data` sends local files with an `input_info` dict
+  (the connect app reads it from a selected `device.json`, which it doesn't
+  upload, or else from the window's device). The connect app exposes this
+  under PC Recording on each device window's Recording tab (**Start Server
+  Session**, then **Upload Session** for the device's PC recording or
+  **Upload Files…** for files from disk). See `docs/SENSORS.md` §6.
+- `MudraServer.upload_recording_session_files()` (the multipart upload
+  behind `upload_data`/`upload_json_data`) and the `RecordingSession*`
+  request/response dataclasses, exported from `mudra_sdk.cloud`.
+
+### Changed
+
+- The SDK is now named **Kavana SDK**. The repo and docs site moved to
+  https://kavana-tech.github.io/Kavana-SDK/, and the README, docs and
+  site title use the new name. The Python package is still imported as
+  `mudra_sdk` — no code changes are needed.
+- Mudra Connect's PPG charts now show 5x as many samples (12.8 s at the
+  default 25 Hz, 5 s at 100 Hz), so several heartbeats fit on screen.
+- **Breaking:** `mudra_sdk.cloud.MudraServerClient` is renamed
+  `MudraServer`, and its module `mudra_sdk/cloud/mudra_server_client.py` is
+  now `mudra_sdk/cloud/mudra_server.py`. Import it as
+  `from mudra_sdk.cloud import MudraServer`; the old name is not kept as an
+  alias.
+- The SDK now talks to the production Mudra cloud
+  (`https://users.mudra-server.com/` and `https://data.mudra-server.com/`)
+  instead of the dev servers: `mudra_sdk.cloud.api_config.BASE_URL` defaults
+  to `USER_PRODUCTION_BASE_URL`. Accounts, tokens and uploaded recordings on
+  the dev servers are not visible from production — sign in again.
+
+### Removed
+
+- **Breaking:** `MudraDevice.upload_recording()` (and
+  `DataRecorder.upload_recording()`). Upload a PC recording with
+  `MudraServer().start_upload(...)` and then
+  `upload_json_data(session_id, input_info, device.get_json_recording())` —
+  see `docs/SENSORS.md` §6.
+- **Breaking:** the previous recording/video upload and download calls on
+  the cloud client — `get_video_upload_urls_api_call`,
+  `upload_video_file_multipart_api_call`,
+  `complete_video_recording_api_call`, `abort_video_recording_api_call`,
+  `upload_recording_with_video`, `upload_data_recorder`,
+  `upload_data_recorder_to_mongodb`, `download_recording_api_call` and
+  `get_download_video_url` — and the `mudra_sdk.cloud` dataclasses
+  `UploadVideoRequest`, `VideoUploadResponse`,
+  `CompleteVideoRecordingRequest`, `DownloadRecordingRequest` and
+  `DownloadRecordingResponse`.
+
+### Fixed
+
+- Mudra Connect's Explorer charts no longer flicker or stall while PPG is
+  streaming. The PPG charts' Y axis now rescales only when the signal leaves
+  the current range or shrinks well inside it, and a rescale redraws only that
+  chart instead of the whole figure.
+
 ## [0.5.1] - 2026-10-13
 
 ### Changed

@@ -1,0 +1,48 @@
+# Packaging metadata so the SDK installs with pip straight from this repository
+# (`pip install "mudra_sdk @ git+https://github.com/kavana-tech/Kavana-SDK.git@<tag-or-commit>"`
+# or `pip install -e .` from a clone). There is no PyPI release; none is needed for either.
+#
+# The version is read from `mudra_sdk/__init__.py` (`__version__`) -- the same single
+# source the firmware-version automation and the docs site already use.
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mudra_sdk"
+dynamic = ["version"]
+description = "Python SDK for the Mudra Pro and Mudra Ultimate wrist-worn sensor devices"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Wearable Devices" }]
+# Same set as mudra_sdk/requirements.txt, which stays for the examples' requirements file.
+dependencies = [
+    # The wearable-devices fork, not PyPI's bleak: `git` must be on PATH to install it.
+    "bleak @ git+https://github.com/wearable-devices/bleak.git@develop",
+    "pyserial",
+    "requests",
+    "urllib3",
+    "smpclient",
+]
+
+[project.optional-dependencies]
+# Only mudra_sdk.lsl (MudraLslBridge) imports pylsl, lazily.
+lsl = ["pylsl>=1.16"]
+
+[project.urls]
+Documentation = "https://kavana-tech.github.io/Kavana-SDK/"
+Repository = "https://github.com/kavana-tech/Kavana-SDK"
+
+[tool.setuptools.dynamic]
+version = { attr = "mudra_sdk.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["mudra_sdk*"]
+# Only real packages (with __init__.py): keeps mudra_sdk/core/ (the C++ sources) and the
+# bare libs/<platform>/<arch>/ folders from being picked up as namespace packages.
+namespaces = false
+
+[tool.setuptools.package-data]
+# The prebuilt native library, in the layout mudra_sdk/libs/library_loader.py resolves.
+"mudra_sdk.libs" = ["*/*/MudraSDK.*", "*/MudraSDK.*"]

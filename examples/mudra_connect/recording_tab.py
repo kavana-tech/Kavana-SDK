@@ -1,5 +1,5 @@
 """Recording tab — SD card recording (firmware, onboard) and PC-side JSON
-recording (DataRecorder), side by side.
+recording (DataRecorder), side by side. Cloud upload sits under PC recording.
 
 Both used to live stacked in the Explorer tab's narrow left sidebar,
 competing with Streams and Sensor Config for scroll space. They're
@@ -14,6 +14,7 @@ from tkinter import ttk
 
 from .panels.pc_recording import build_pc_recording_ui
 from .panels.recording import build_sd_recording_ui
+from .panels.upload import build_upload_ui
 from .state import DeviceState
 from .theme import ACCENT, BG_PANEL, FONT_UI_BOLD, px
 from .widgets import ScrollColumn
@@ -48,3 +49,7 @@ def build_recording_tab(parent: tk.Widget, state: DeviceState) -> None:
     pc_col.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, anchor="n", padx=(px(16), 0))
     _section_header(pc_col, "PC Recording (JSON)")
     build_pc_recording_ui(pc_col, state)
+
+    ttk.Separator(pc_col, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(px(16), px(12)))
+    _section_header(pc_col, "Upload")
+    build_upload_ui(pc_col, state)
