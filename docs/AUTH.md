@@ -59,8 +59,8 @@ auth.logout()   # forgets the in-memory tier/user ref; stored cloud tokens stay 
   only, per process — after a restart, the SDK provisions nothing until you
   call `sign_in_email` again. But the cloud client stores the access token,
   refresh token and email on disk in `~/.mudra_sdk/auth_storage.json`, and
-  `auth.logout()` doesn't clear that file — so `MudraServerClient` calls
-  keep working after logout and in a new process. For a
+  `auth.logout()` doesn't clear that file — so `MudraServer` calls (e.g.
+  recording upload) keep working after logout and in a new process. For a
   full sign-out, also clear the stored tokens:
 
   ```python
@@ -126,6 +126,17 @@ handled automatically, the same way license provisioning is:
   `device.set_user_id(...)` yourself with exactly 16 bytes.
 - `auth.get_user_ref()` returns the raw value if you need it for your own
   purposes (e.g. logging); most apps never need to call it.
+
+## Uploading a recording session
+
+Opening or uploading a cloud recording session
+([SENSORS.md §6](SENSORS.md#6-upload-a-recording-session)) uses the cloud
+client's stored access token from the last `sign_in_email` — not the
+in-memory tier. So it keeps working after `auth.logout()` and in a new
+process as long as a token is stored; with no stored token,
+`MudraServer.start_upload`, `upload_json_data`, and `upload_data` raise
+`requests.HTTPError` ("Unauthorized: No valid access token available").
+Connecting a device is still optional for the file-upload path.
 
 ## Practical checklist for an app built on this SDK
 

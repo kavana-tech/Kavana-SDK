@@ -35,6 +35,11 @@ async def _set_sensor_enabled(
     state: DeviceState, device: MudraDevice, sensor: str, enabled: bool
 ) -> None:
     callback = _make_sensor_callback(state, sensor) if enabled else None
+    # Sensor Test tab: the stream restarts, so its next interval and its
+    # jump baseline mustn't span the off period. Queued before the command,
+    # so it lands ahead of the restarted stream's first sample.
+    if state.ts_charts is not None:
+        state.ts_charts.mark_restart(sensor)
     if sensor == "EMG":
         await device.set_on_emg_ready(callback)
     elif sensor == "IMU_H":

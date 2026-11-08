@@ -13,14 +13,14 @@ DATA_DEBUG_BASE_URL = "https://data-dev.mudra-server.com/api/v1/"
 USER_PRODUCTION_BASE_URL = "https://users.mudra-server.com/api/v1/"
 DATA_PRODUCTION_BASE_URL = "https://data.mudra-server.com/api/v1/"
 
-# Recording-decrypt host (see MudraServerClient.open_recording_header) -- a
+# Recording-decrypt host (see MudraServer.open_recording_header) -- a
 # separate deployment from users/data, dev only today. No production host
 # exists yet, so unlike USER_/DATA_ above there is deliberately no
 # *_PRODUCTION_BASE_URL counterpart.
 DECRYPT_DEBUG_BASE_URL = "https://decrypt-dev.mudra-server.com/api/v1/"
 
-# Default to debug
-BASE_URL = USER_DEBUG_BASE_URL
+# Default to production
+BASE_URL = USER_PRODUCTION_BASE_URL
 
 _USER_TO_DATA_SERVER_URL = {
     USER_DEBUG_BASE_URL: DATA_DEBUG_BASE_URL,
@@ -28,14 +28,13 @@ _USER_TO_DATA_SERVER_URL = {
 }
 
 _DATA_SERVER_PATHS = frozenset([
-    'data/upload/recordingDb',
     'data/preSet/download/data',
     'data/preSet/upload/data',
-    'data/upload/directVideoRecording',
-    'data/upload/completeVideoRecording',
-    'data/upload/abortVideoRecording',
-    'data/download/recordingDb',
-    'data/download/directVideoRecording',
+    'data/recordingSession/start',
+    'data/recordingSession/updateMetadata',
+    'data/recordingSession/uploadUrl',
+    'data/recordingSession/completeUpload',
+    'data/recordingSession/abortUpload',
 ])
 
 _DECRYPT_SERVER_PATHS = frozenset([
@@ -123,15 +122,14 @@ class Endpoint(Enum):
     CHANGE_PASSWORD = ("me/changePassword", HttpMethod.PUT)
     CHANGE_PERMISSION_LEVEL = ("me/givePermission", HttpMethod.PUT)
     DELETE_ACCOUNT = ("auth/deleteuser", HttpMethod.POST)
-    UPLOAD_RECORDING_TO_DB = ("data/upload/recordingDb", HttpMethod.POST)
     GET_MUDRA_LINK_RELEASE_VERSIONS = ("auth/getMudraLinkReleaseVersions", HttpMethod.GET)
     DOWNLOAD_PRESET = ("data/preSet/download/data", HttpMethod.POST)
     UPLOAD_PRESET = ("data/preSet/upload/data", HttpMethod.POST)
-    UPLOAD_DIRECT_VIDEO_RECORDING = ("data/upload/directVideoRecording", HttpMethod.POST)
-    COMPLETE_VIDEO_RECORDING = ("data/upload/completeVideoRecording", HttpMethod.POST)
-    ABORT_VIDEO_RECORDING = ("data/upload/abortVideoRecording", HttpMethod.POST)
-    DOWNLOAD_RECORDING = ("data/download/recordingDb", HttpMethod.POST)
-    DOWNLOAD_VIDEO_RECORDING_DIRECT = ("data/download/directVideoRecording", HttpMethod.POST)
+    START_RECORDING_SESSION = ("data/recordingSession/start", HttpMethod.POST)
+    UPDATE_RECORDING_SESSION_METADATA = ("data/recordingSession/updateMetadata", HttpMethod.POST)
+    RECORDING_SESSION_UPLOAD_URL = ("data/recordingSession/uploadUrl", HttpMethod.POST)
+    RECORDING_SESSION_COMPLETE_UPLOAD = ("data/recordingSession/completeUpload", HttpMethod.POST)
+    RECORDING_SESSION_ABORT_UPLOAD = ("data/recordingSession/abortUpload", HttpMethod.POST)
     LICENSE_SECURE_TOKEN = ("license/getLicense", HttpMethod.POST)
     OPEN_HEADER = ("recordings/openHeader", HttpMethod.POST)
 

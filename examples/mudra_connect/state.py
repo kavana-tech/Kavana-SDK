@@ -6,7 +6,7 @@ Two layers, matching the two kinds of window:
   device list, plus the open device windows keyed by address.
 - :class:`DeviceState` — one per connected device, owning that device's
   window (a ``tk.Toplevel``) and every widget/variable the per-device tabs
-  (Explorer, Recording, Ping, Packet Loss, Advanced, Firmware Update) use.
+  (Explorer, Recording, Sensor Test, Ping, Advanced, Firmware Update) use.
   Every panel builder takes a ``DeviceState`` and only ever talks to its own
   device.
 """
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from .charts import SensorCharts
     from .packet_loss_chart import PacketLossChart
     from .ping_chart import PingChart
+    from .timestamp_chart import TimestampCharts
 
 
 @dataclass
@@ -60,6 +61,10 @@ class AppState:
     auth_email_var: Optional[tk.StringVar] = None
     auth_password_var: Optional[tk.StringVar] = None
     auth_status_label: Optional[tk.Label] = None
+    # True between a successful Login and Logout in this app session. The cloud
+    # client's stored token can outlive both (it's on disk), so gate account
+    # actions on this, not on MudraServer().get_access_token().
+    signed_in: bool = False
 
     # Optional hooks set by App after UI build
     set_status: Optional[Callable[[str], None]] = None
@@ -83,7 +88,8 @@ class DeviceState:
     ping_interval_s: float = 0.1
     ping_interval_var: Optional[tk.StringVar] = None
 
-    # Packet-loss test: sensor name -> status label / running flag / ODR combo.
+    # Sensor Test tab, packet-loss half: sensor name -> status label / running
+    # flag (set by sensor_test.start/stop) / ODR combo.
     # The actual counting is native (ComputationManager::GetPacketLossStats)
     # and runs independent of any ready-callback; MudraDevice's
     # PacketLossWindow turns a poll of it into a windowed percentage.
@@ -145,8 +151,34 @@ class DeviceState:
     pc_record_status_label: Optional[tk.Label] = None
     pc_record_vars: Dict[str, tk.BooleanVar] = field(default_factory=dict)
 
+    # Sensor Test tab, timing half (panels/sensor_test.py) — the bench firmware's
+    # per-sample timestamps: chart + CSV recorder, its status line, one
+    # stats label per sensor, and each Start/Stop row's status dot (kept in
+    # step with sensor_status_ui by status_ui.update_sensor_indicator).
+    ts_charts: Optional["TimestampCharts"] = None
+    ts_status_label: Optional[tk.Label] = None
+    ts_stats_labels: Dict[str, tk.Label] = field(default_factory=dict)
+    ts_sensor_dots: Dict[str, tk.Label] = field(default_factory=dict)
+    ts_jump_log: Optional[tk.Text] = None
+    # Per-sensor jump-threshold boxes; kept so the StringVars aren't GC'd.
+    ts_threshold_vars: Dict[str, tk.StringVar] = field(default_factory=dict)
+    ts_last_jump_label: Optional[tk.Label] = None
+
     # Raw-command entry (panels/command.py)
     command_entry: Optional[ttk.Entry] = None
+
+    # Cloud upload (panels/upload.py). Start opens a recording session
+    # (MudraServer.start_upload). Upload Session sends this device's JSON
+    # recording; Upload Files sends files picked from disk.
+    upload_status_label: Optional[tk.Label] = None
+    upload_session_label: Optional[tk.Label] = None
+    upload_progress: Optional[ttk.Progressbar] = None
+    upload_start_btn: Optional[ttk.Button] = None
+    upload_btn: Optional[ttk.Button] = None
+    upload_files_btn: Optional[ttk.Button] = None
+    upload_desc_var: Optional[tk.StringVar] = None
+    upload_session_id: Optional[str] = None
+    upload_busy: bool = False
 
     # Status / rate labels (bottom bar of this device's window)
     status_label: Optional[tk.Label] = None

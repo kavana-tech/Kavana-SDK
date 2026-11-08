@@ -48,6 +48,18 @@ That's a device-side policy enforced by firmware
 just surfaces whatever the firmware decides. See
 [supported_devices.md](supported_devices.md#license-tiers).
 
+## How do I upload a recording?
+
+Sign in, open a cloud session with `MudraServer.start_upload`, then upload
+either the connected device's JSON recording (`upload_json_data` after a
+PC recording has been stopped) or local files (`upload_data`, with an
+`input_info` dict of `name` and `info` — the connect app reads it from a
+`device.json` you select, or else from the window's device, and doesn't
+upload that file). See
+[SENSORS.md §6](SENSORS.md#6-upload-a-recording-session). The connect app
+does this under PC Recording on each device window's Recording tab
+(**Start Server Session**, then **Upload Session** or **Upload Files…**).
+
 ## Can I use this SDK without the native library?
 
 Only for cloud calls. `Mudra()` itself constructs with a log warning if the
@@ -55,8 +67,8 @@ native `MudraSDK` library is missing for your platform, but every
 `MudraDevice` raises `RuntimeError("Native library is not loaded")` when it's
 created — so scans find nothing and no device can be connected. The library
 also supplies command encoding, sensor-data parsing, packet-loss statistics
-and `get_json_recording()`. Without it, only `mudra_sdk.auth` and the cloud
-client work. See
+and `get_json_recording()`. Without it, only `mudra_sdk.auth` and
+`MudraServer` calls (e.g. uploading files already on disk) work. See
 [native_library.md](native_library.md).
 
 ## Can I record Mudra data with LabRecorder / alongside an EEG system?
@@ -69,5 +81,7 @@ line of code (`async with MudraLslBridge(device): ...`), or none at all
 
 ## Is there a PyPI package?
 
-Not yet — add the repo root to `sys.path` and `import mudra_sdk` directly.
-See [installation.md](installation.md).
+No, and you don't need one: `pip install` it from the repository
+(`pip install "mudra_sdk @ git+https://github.com/kavana-tech/Kavana-SDK.git@main"`, or pin a commit or
+a release tag after 0.5.1),
+or `pip install -e` a clone. See [installation.md](installation.md).

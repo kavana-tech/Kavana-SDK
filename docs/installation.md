@@ -1,31 +1,35 @@
 # Installation
 
-There is no PyPI package yet. The SDK is used by adding the repo root to
-`sys.path` and importing `mudra_sdk` directly — exactly what the reference
-apps under `examples/` do:
+Install the SDK with `pip` straight from the repository — there is no PyPI
+package, and none is needed:
 
-```python
-import sys
-from pathlib import Path
-
-_REPO_ROOT = Path(__file__).resolve().parent  # the folder that contains mudra_sdk/
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
-
-from mudra_sdk import Mudra, MudraDevice
+```bash
+pip install "mudra_sdk @ git+https://github.com/kavana-tech/Kavana-SDK.git@main"
 ```
+
+For a reproducible install, replace `main` with a commit hash or a release tag
+— a tag *newer than* 0.5.1: earlier releases predate `pyproject.toml`, and pip
+can't install them.
+
+Working on the SDK itself, or want to track a branch? Install your clone in
+editable mode instead — `import mudra_sdk` then follows the checkout:
+
+```bash
+git clone https://github.com/kavana-tech/Kavana-SDK.git
+pip install -e Kavana-SDK
+```
+
+Either way the dependencies below and the native library come along, and
+`from mudra_sdk import Mudra, MudraDevice` works from anywhere — no `sys.path`
+setup. (The reference apps under `examples/` still insert the repo root into
+`sys.path` themselves, so they also run from a bare clone without installing.)
 
 Requirements: **Python 3.10+** (the codebase uses `dict[str, ...]`-style
 builtin generics and `X | None` unions) — **64-bit** Python on Windows (see
 [The native library](#the-native-library) below). `git` must be on your
-`PATH`, because `bleak` installs from a git URL. Everything the SDK needs is
-pinned in `mudra_sdk/requirements.txt`:
-
-```bash
-pip install -r mudra_sdk/requirements.txt
-```
-
-What that installs, and why:
+`PATH`, because `bleak` installs from a git URL. The dependencies are declared
+in `pyproject.toml` (and, for the examples, mirrored in
+`mudra_sdk/requirements.txt`):
 
 - **`bleak`** (the [wearable-devices fork](https://github.com/wearable-devices/bleak), `develop` branch) — the BLE transport.
 - **`pyserial`** — the USB-CDC transport (scanning, opening `CONFIG`/`DATA` ports).
@@ -36,7 +40,7 @@ Your device also needs the firmware this SDK release supports:
 
 <!-- firmware-versions:sentence -->
 
-This SDK version (**0.5.1**) supports Mudra Pro firmware **2.0.2.6** and Mudra Ultimate firmware **1.0.3.9**.
+This SDK version (**0.6.0**) supports Mudra Pro firmware **2.0.2.6** and Mudra Ultimate firmware **1.0.3.9**.
 
 <!-- /firmware-versions -->
 
@@ -55,10 +59,12 @@ and opening the USB-CDC serial ports usually requires your user to be in the
 
 To publish sensor streams onto the Lab Streaming Layer (`mudra_sdk.lsl`,
 [LSL.md](LSL.md)), install the optional `pylsl` dependency — nothing else in
-the SDK needs it:
+the SDK needs it. It's the `lsl` extra:
 
 ```bash
-pip install pylsl   # liblsl ships in the Windows/macOS wheels; examples/requirements.txt includes it
+pip install "mudra_sdk[lsl] @ git+https://github.com/kavana-tech/Kavana-SDK.git@main"
+pip install -e "Kavana-SDK[lsl]"   # editable clone
+pip install pylsl                  # or just add it; liblsl ships in the Windows/macOS wheels
 ```
 
 ## The native library
@@ -79,8 +85,9 @@ constructs (it logs a warning instead of raising), but every `MudraDevice`
 raises `RuntimeError("Native library is not loaded")` when it's created — so
 scans find nothing and nothing can connect. The library also supplies
 command encoding, sensor-data parsing, packet-loss stats and
-`get_json_recording()`. Only cloud calls (`mudra_sdk.auth` and the cloud
-client) work without it.
+`get_json_recording()`. Only cloud calls (`mudra_sdk.auth`, `MudraServer` —
+e.g. uploading files already on disk, see
+[SENSORS.md §6](SENSORS.md#6-upload-a-recording-session)) work without it.
 
 ## Mostly `async`
 
@@ -92,7 +99,7 @@ plain synchronous functions:
 - cached getters such as `get_*_status_info()`, `get_license_device_info()`,
   `get_firmware_version_info()`, and `get_json_recording()`;
 - `mudra_sdk.auth.sign_in_email()` / `logout()` / `get_user_ref()`;
-- every `MudraServerClient` call — these do blocking HTTP, so from async code run
+- every `MudraServer` call — these do blocking HTTP, so from async code run
   them via `asyncio.to_thread(...)` (or `loop.run_in_executor`).
 
 Callbacks you register are plain functions too (use `def`, not `async def`).

@@ -20,7 +20,7 @@ This guide is split into focused pages:
 | **This page** | Package layout, setup, core architecture, a minimal end-to-end example |
 | **[CONNECTION.md](CONNECTION.md)** | Scanning, connecting/disconnecting over BLE and CDC, ping, licensing/account sign-in, raw/advanced commands, firmware update (DFU) |
 | **[AUTH.md](AUTH.md)** | Account sign-in and device licensing — **read this before building an app**, not just a script |
-| **[SENSORS.md](SENSORS.md)** | Enabling/disabling sensor streams, querying/configuring status (ODR, resolution, ranges), packet-loss test mode, SD card recording |
+| **[SENSORS.md](SENSORS.md)** | Enabling/disabling sensor streams, querying/configuring status (ODR, resolution, ranges), packet-loss test mode, SD card recording, uploading a recording session |
 | **[CALLBACKS.md](CALLBACKS.md)** | Every callback in the SDK — the global `MudraDelegate` and all per-device `set_on_*` callbacks — with signatures and firing conditions |
 | **[LSL.md](LSL.md)** | Lab Streaming Layer integration — publishing a device's sensors as LSL streams (`mudra_sdk.lsl.MudraLslBridge`, `examples/lsl_app.py`) |
 
@@ -45,8 +45,9 @@ mudra_sdk/
     firmware_protocol.py  Binary CONFIG-frame builders used by the BLE transport
   service/
     ble_service.py        BLE transport (bleak) — scanning, GATT, notifications
-    cdc_service.py         CDC transport (pyserial) — USB serial scanning, ASCII protocol
-    dfu_service.py         Firmware update (MCUmgr/SMP over a third USB-CDC port) — USB only
+    cdc_service.py        CDC transport (pyserial) — USB serial scanning, ASCII protocol
+    dfu_service.py        Firmware update (MCUmgr/SMP over a third USB-CDC port) — USB only
+  cloud/                  Mudra cloud client (MudraServer) — sign-in backend, recording-session upload (SENSORS.md §6)
   lsl/                    Optional Lab Streaming Layer publisher (MudraLslBridge) — see LSL.md
   libs/                   Native MudraSDK shared library (.dll/.so/.dylib), loaded via ctypes
 ```
@@ -65,26 +66,29 @@ needs.
 
 ## 2. Setup
 
-There is no PyPI package / `pip install` yet — the SDK is used by adding the
-repo root to `sys.path`, exactly as the example app does:
+Install the SDK with `pip` from the repository (there is no PyPI package) —
+from `main` (or pinned to a commit / a release tag after 0.5.1), or as an
+editable install of a clone you're working on:
+
+```bash
+pip install "mudra_sdk @ git+https://github.com/kavana-tech/Kavana-SDK.git@main"
+pip install -e path/to/Kavana-SDK      # editable: imports follow the checkout
+```
+
+Then simply:
 
 ```python
-import sys
-from pathlib import Path
-
-# Must be the folder that CONTAINS mudra_sdk/ (the repo root), not mudra_sdk/ itself.
-_REPO_ROOT = Path(__file__).resolve().parent
-if str(_REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT))
-
 from mudra_sdk import Mudra, MudraDevice
 ```
 
-Requires Python 3.10+. Install the dependencies with
-`pip install -r mudra_sdk/requirements.txt` — `bleak` (BLE; installed from a
-git fork, so `git` must be on your `PATH`), `pyserial` (CDC), `requests`/
-`urllib3` (cloud), and `smpclient` (firmware update over CDC — see
-[CONNECTION.md §6](CONNECTION.md#6-firmware-update-dfu-usb-only)).
+Requires Python 3.10+. The install brings the dependencies with it — `bleak`
+(BLE; installed from a git fork, so `git` must be on your `PATH`), `pyserial`
+(CDC), `requests`/`urllib3` (cloud), and `smpclient` (firmware update over
+CDC — see [CONNECTION.md §6](CONNECTION.md#6-firmware-update-dfu-usb-only)).
+The example apps don't need the install: each launcher inserts the repo root
+into `sys.path` itself, so they run from a bare clone after
+`pip install -r examples/requirements.txt`. See
+[installation.md](installation.md) for the details.
 
 The native `MudraSDK` shared library under `mudra_sdk/libs/<platform>/<arch>/`
 is loaded automatically and is **required for any device work**: it parses
@@ -92,7 +96,8 @@ sensor data and also supplies the BLE command bytes and CDC command tokens.
 If it's missing for your platform, `Mudra()` still constructs (with a logged
 warning), but no `MudraDevice` can be created — each one raises
 `RuntimeError("Native library is not loaded")` — so scans find nothing. Only
-the cloud calls (`mudra_sdk.auth`, `MudraServerClient`) work without it.
+the cloud calls (`mudra_sdk.auth`, `MudraServer`, e.g. uploading files already
+on disk) work without it.
 
 **Async vs. sync.** Everything that talks to a device or transport is a
 coroutine — scanning, `connect()`/`disconnect()`, every `set_on_*` setter,
@@ -101,7 +106,7 @@ event loop. The plain synchronous calls include the cached getters
 (`get_*_status_info()`, `get_license_device_info()`,
 `get_firmware_version_info()`, the packet-loss getters), `get_json_recording()`,
 `auth.sign_in_email()`/`auth.logout()`/`auth.get_user_ref()`, and every
-`MudraServerClient` call. The cloud ones do blocking HTTP — from async code, run
+`MudraServer` call. The cloud ones do blocking HTTP — from async code, run
 them via `await asyncio.to_thread(...)` (or `run_in_executor`). The example
 app runs its own asyncio loop on a background thread (see
 [`examples/mudra_connect/async_bridge.py`](../examples/mudra_connect/async_bridge.py))
