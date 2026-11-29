@@ -35,8 +35,8 @@ raises an exception when you skip this.
 - The signed-in **tier** lives in memory only, for the current process — after a restart
   `provision_device()` does nothing until you call `sign_in_email()` again. The cloud
   client's **tokens**, though, are written to `~/.mudra_sdk/auth_storage.json`; they
-  survive restarts and `auth.logout()`, so `MudraServerClient` calls keep
-  working. For a full sign-out, also call
+  survive restarts and `auth.logout()`, so `MudraServer` calls (e.g. recording upload)
+  keep working. For a full sign-out, also call
   `from mudra_sdk.cloud import AuthStorage; AuthStorage().clear()`.
 
 👉 **Read [`docs/AUTH.md`](docs/AUTH.md) before writing sign-in/licensing code.** That
@@ -86,7 +86,7 @@ The next session to connect will find it still on.
 
 <!-- firmware-versions:sentence -->
 
-This SDK version (**0.5.1**) supports Mudra Pro firmware **2.0.2.6** and Mudra Ultimate firmware **1.0.3.9**.
+This SDK version (**0.6.0**) supports Mudra Pro firmware **2.0.2.6** and Mudra Ultimate firmware **1.0.3.9**.
 
 <!-- /firmware-versions -->
 
@@ -110,7 +110,7 @@ different product (Mudra Band). Never hand-edit the text between the
 | SDK usage guide — package layout, setup, minimal example | [`docs/SDK_USAGE.md`](docs/SDK_USAGE.md) |
 | Account sign-in & device licensing | [`docs/AUTH.md`](docs/AUTH.md) |
 | Scanning/connecting (BLE + CDC), firmware update (DFU) | [`docs/CONNECTION.md`](docs/CONNECTION.md) |
-| Sensor streams, status/config, SD recording | [`docs/SENSORS.md`](docs/SENSORS.md) |
+| Sensor streams, status/config, SD recording, recording upload | [`docs/SENSORS.md`](docs/SENSORS.md) |
 | Every callback in the SDK | [`docs/CALLBACKS.md`](docs/CALLBACKS.md) |
 | Publishing sensors to Lab Streaming Layer (`mudra_sdk.lsl`) | [`docs/LSL.md`](docs/LSL.md) |
 

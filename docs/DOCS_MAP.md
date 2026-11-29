@@ -14,7 +14,9 @@
 | **[`README.md`](../README.md)** | Repo landing page: what this SDK is, quick start, pointer to the usage guide. |
 | **[`AGENTS.md`](../AGENTS.md)** | Agent entry point: **Rule 0** (sign in *before* connecting — the SDK then provisions the device's license itself on every connect) and **Rule 1** (your app turns off the sensors it enables), plus a signpost to the rest. Auto-loaded by most coding agents, so it's the first thing a downstream project's agent reads. |
 | **[`docs/SDK_USAGE.md`](SDK_USAGE.md)** | The main usage guide: package layout, setup, core architecture, a minimal end-to-end example. Links out to every page below. |
-| **[`CHANGELOG.md`](../CHANGELOG.md)** | What changed, release by release. |
+| **[`CHANGELOG.md`](../CHANGELOG.md)** | What changed, release by release (developer changelog). |
+| **[`docs/release_notes/`](release_notes/history.md)** | Customer-facing release notes, one file per version (`<version>.md`): what the version supports as a whole (Version features), then New Features, Bug Fixes and Breaking Changes. The text of each GitHub release, and the site's "What's new" section. |
+| **[`pyproject.toml`](../pyproject.toml)** | Packaging metadata: makes the SDK `pip`-installable from the repo (dependencies, the native library as package data, the `lsl` extra). Version comes from `mudra_sdk.__version__`. |
 | **[`supported_firmware.json`](../supported_firmware.json)** | The one firmware version per model this SDK version supports. Single source for the "Firmware compatibility" statements in `README.md`, `AGENTS.md`, `docs/installation.md` and `docs/supported_devices.md` — generated blocks: never hand-edit between the `firmware-versions` markers. |
 | **[Docs site](https://kavana-tech.github.io/Kavana-SDK/)** | The `docs/` guides below plus the site-only pages, published as a browsable Sphinx site (installation, quickstart, API reference). `README.md`, `AGENTS.md` and this map aren't on it. |
 
@@ -25,7 +27,7 @@
 | **[`SDK_USAGE.md`](SDK_USAGE.md)** | Package layout, setup, `Mudra`/`MudraDevice`/`MudraDelegate` architecture, a minimal end-to-end example, the key-enums quick reference. |
 | **[`AUTH.md`](AUTH.md)** | Account sign-in and device licensing — **read before building an app**, not just a script. Covers `mudra_sdk.auth`, device-level license query/apply, and `LicenseManager` auto-renewal. |
 | **[`CONNECTION.md`](CONNECTION.md)** | Scanning, connecting/disconnecting over BLE and CDC, ping, licensing/account sign-in (short version — see `AUTH.md` for the full one), raw/advanced commands, firmware update (DFU). |
-| **[`SENSORS.md`](SENSORS.md)** | Enabling/disabling sensor streams, querying/configuring status (ODR, resolution, ranges), packet-loss test mode, SD card recording. |
+| **[`SENSORS.md`](SENSORS.md)** | Enabling/disabling sensor streams, querying/configuring status (ODR, resolution, ranges), packet-loss test mode, SD card recording, uploading a recording session. |
 | **[`CALLBACKS.md`](CALLBACKS.md)** | Every callback in the SDK — the global `MudraDelegate` and all per-device `set_on_*` callbacks — with signatures and firing conditions. |
 | **[`LSL.md`](LSL.md)** | Lab Streaming Layer integration (`mudra_sdk.lsl`): publish a connected Pro/Ultimate device's sensors as LSL streams via `MudraLslBridge` or the `examples/lsl_app.py` CLI — stream layout, device-clock timestamps, reconfiguring and reconnecting, multiple devices. |
 
@@ -36,6 +38,7 @@ Written for the docs site, not duplicated elsewhere. Readable on GitHub too.
 | Doc | What it is |
 | --- | --- |
 | **[`index.rst`](index.rst)** | Site landing page and master toctree. |
+| **[`release_notes/`](release_notes/history.md)** | "What's new": `index.md` shows the current release's notes, `history.md` lists every release, one page each. |
 | **[`installation.md`](installation.md)** | Requirements, installing dependencies, the native library, which calls are `async`. |
 | **[`getting_started.md`](getting_started.md)** | Quickstart: scan, connect and stream over BLE or USB-CDC with the same calls. |
 | **[`supported_devices.md`](supported_devices.md)** | Mudra Pro vs. Mudra Ultimate (EMG channels/AFE, model-specific extras) and the firmware this SDK release supports. |
@@ -44,7 +47,7 @@ Written for the docs site, not duplicated elsewhere. Readable on GitHub too.
 | **[`api_reference.rst`](api_reference.rst)** | Autodoc API reference for the public `mudra_sdk` surface. |
 | **[`native_library.md`](native_library.md)** | The C++ `MudraSDK` library: what it does, what needs it, how CI builds and commits the per-platform binaries. |
 | **[`troubleshooting.md`](troubleshooting.md)** | Common integration problems and fixes. |
-| **[`faq.md`](faq.md)** | Short answers to common questions (accounts, BLE vs. CDC, what `connect()` returning means, LSL, PyPI, …). |
+| **[`faq.md`](faq.md)** | Short answers to common questions (accounts, BLE vs. CDC, what `connect()` returning means, recording upload, LSL, PyPI, …). |
 | [`conf.py`](conf.py) / [`requirements.txt`](requirements.txt) / `Makefile` / `make.bat` | Sphinx build config and build dependencies (`_static/`, `_templates/` hold theme assets and the fuzzy-search page). |
 
 ## Native library (`mudra_sdk/core/`, `mudra_sdk/libs/`)
@@ -57,7 +60,7 @@ Written for the docs site, not duplicated elsewhere. Readable on GitHub too.
 
 | Doc | What it is |
 | --- | --- |
-| `examples/connect_app.py` / `examples/mudra_connect/` | The full reference app (scan, connect, sensors, recording, firmware update, auth; any number of devices at once, one window each) that the code snippets in `docs/SDK_USAGE.md`, `CONNECTION.md`, `SENSORS.md`, `CALLBACKS.md` and `AUTH.md` are taken from. No separate README — the module docstrings and `docs/SDK_USAGE.md` are the guide. |
+| `examples/connect_app.py` / `examples/mudra_connect/` | The full reference app (scan, connect, sensors, sensor test (packet loss and sample timing), recording, cloud recording upload, firmware update, auth; any number of devices at once, one window each) that the code snippets in `docs/SDK_USAGE.md`, `CONNECTION.md`, `SENSORS.md`, `CALLBACKS.md` and `AUTH.md` are taken from. No separate README — the module docstrings and `docs/SDK_USAGE.md` are the guide. |
 | `examples/lsl_app.py` / `examples/mudra_lsl/` | Headless command-line streamer: scan, optionally sign in, connect, optionally change sensor ODRs, and publish the sensors to Lab Streaming Layer until stopped. Source of `docs/LSL.md`'s snippets; guide: [`docs/LSL.md`](LSL.md) §2. |
 
 ---

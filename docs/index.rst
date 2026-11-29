@@ -64,6 +64,13 @@ Pick your path
    </div>
 
 .. toctree::
+   :maxdepth: 1
+   :caption: What's new
+
+   Release notes <release_notes/index>
+   release_notes/history
+
+.. toctree::
    :maxdepth: 2
    :caption: Get started
 

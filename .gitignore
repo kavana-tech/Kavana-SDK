@@ -2,5 +2,13 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+# pip / setuptools build output (pyproject.toml)
+build/
+dist/
+*.egg-info/
+
 # Sphinx docs build output
 docs/_build/
+
+# BLE packet-loss bench output (bench/README.md)
+bench/results/

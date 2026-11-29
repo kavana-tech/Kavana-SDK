@@ -240,7 +240,7 @@ The signed-in tier and ``uref`` are kept in memory, per process — after a
 restart, call :func:`sign_in_email` again before provisioning does anything.
 The cloud client's access/refresh tokens, however, **are written to disk**
 (``~/.mudra_sdk/auth_storage.json``) and :func:`logout` does not remove them,
-so ``MudraServerClient`` calls keep working after ``logout()`` and in a new process.
+so ``MudraServer`` calls keep working after ``logout()`` and in a new process.
 To sign out fully, also call ``AuthStorage().clear()``
 (``from mudra_sdk.cloud import AuthStorage``).
 
@@ -253,6 +253,47 @@ To sign out fully, also call ``AuthStorage().clear()``
 .. autofunction:: mudra_sdk.auth.provision_device
 
 .. autofunction:: mudra_sdk.auth.provision_user_id
+
+Cloud recording upload
+-----------------------
+
+``MudraServer()`` always returns the same instance and sends the access token
+from :func:`mudra_sdk.auth.sign_in_email`. See :doc:`SENSORS` §6 for the guide.
+
+.. Hand-written, not autodoc: autodoc would make sphinx.ext.viewcode publish
+   mudra_server.py's full source, including members docs/CLAUDE.md keeps off
+   this site. Keep these signatures in sync with the code.
+
+.. py:class:: mudra_sdk.cloud.MudraServer()
+
+   Singleton HTTP client for the Mudra cloud. All methods are blocking —
+   from async code, call them via ``asyncio.to_thread`` / ``run_in_executor``.
+
+   .. py:method:: start_upload(app, general, additional_info=None) -> str
+
+      Open a cloud recording session and write its ``app``, ``general`` and
+      ``additional_info`` metadata (``None`` is stored as ``{}``). Returns the
+      session id. Raises ``requests.HTTPError`` with no stored access token or
+      on a server error.
+
+   .. py:method:: upload_json_data(session_id, input_info, json_recording, on_progress=None) -> None
+
+      Attach ``input_info`` (``{"name": ..., "info": {...}}``) to the session
+      and upload ``json_recording`` (from ``MudraDevice.get_json_recording()``)
+      from memory as ``recording_session.json``. Raises ``ValueError`` if the
+      recording is ``""`` or ``"null"``.
+
+   .. py:method:: upload_data(session_id, input_info, file_paths, on_progress=None) -> None
+
+      Attach ``input_info`` to the session and upload every path in
+      ``file_paths`` (multipart, 16 MB parts). Raises ``ValueError`` for an
+      empty list and ``FileNotFoundError`` for a missing path.
+
+   Both upload methods call ``on_progress(file_index, total_files, percent,
+   status)`` from worker threads; ``percent`` is negative while the upload is
+   completing. A failed multipart upload is aborted before the error is
+   re-raised — a ``requests.RequestException``: usually ``HTTPError``, or
+   ``ConnectionError``/``Timeout`` if a part still fails after its retries.
 
 Lab Streaming Layer
 --------------------

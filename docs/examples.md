@@ -5,7 +5,8 @@ Two runnable apps live under `examples/`, both built entirely on the public
 
 - **Mudra Connect** ([`examples/connect_app.py`](../examples/connect_app.py),
   the `examples/mudra_connect` package) — a Tkinter GUI covering scan,
-  connect, sensors, recording and auth, for any number of devices at once. Most snippets in the
+  connect, sensors, recording, upload and auth, for any number of devices at
+  once. Most snippets in the
   [usage guide](SDK_USAGE.md) and its sub-pages follow patterns from it.
 - **LSL streamer** ([`examples/lsl_app.py`](../examples/lsl_app.py), the
   `examples/mudra_lsl` package) — a headless command-line app that publishes
@@ -26,7 +27,7 @@ since Tkinter isn't async-native.
 <div class="ex-index">
   <a class="ex-index-item" href="#mudra-connect">
     <span class="ex-index-head"><span class="ex-index-name">Mudra Connect</span></span>
-    <span class="ex-index-desc">The full reference app — scan, connect, live sensor charts, config, packet-loss, SD recording, firmware update, auth.</span>
+    <span class="ex-index-desc">The full reference app — scan, connect, live sensor charts, config, packet-loss, SD and PC recording, cloud recording upload, firmware update, auth.</span>
   </a>
   <a class="ex-index-item" href="#headless-stream-to-lab-streaming-layer">
     <span class="ex-index-head"><span class="ex-index-name">LSL streamer</span></span>
@@ -57,8 +58,8 @@ panel maps to one guide page:
 | Device windows | `device_window.py`, `state.py` | One window per connected device, each with its own state (`DeviceState`) — [CONNECTION.md §8](CONNECTION.md#8-multiple-devices-at-once) |
 | Sensor charts | `charts.py`, `sensors.py` | Live EMG/IMU/PPG_H/PPG_F plots, per-sensor enable — [SENSORS.md §1](SENSORS.md#1-enable--disable-a-sensors-data-stream) |
 | Config | `panels/config.py` | ODR/resolution/range get/set per sensor — [SENSORS.md §3](SENSORS.md#3-configure-a-sensor-odr-resolution-ranges-etc) |
-| Packet loss | `panels/packet_loss.py`, `packet_loss_chart.py` | Test-mode toggle + live loss chart — [SENSORS.md §4](SENSORS.md#4-packet-loss-test-mode) |
-| Recording | `panels/recording.py` (SD) / `panels/pc_recording.py` (host-side JSON) | SD-card recording — [SENSORS.md §5](SENSORS.md#5-sd-card-recording-ble-only) |
+| Sensor test | `panels/sensor_test.py`, `panels/packet_loss.py`, `packet_loss_chart.py`, `timestamp_chart.py`, `testmode_ts.py` | Test-mode Start/Stop per sensor + live loss chart — [SENSORS.md §4](SENSORS.md#4-packet-loss-test-mode). On firmware whose test mode also puts each sample's timestamp on channel 1, it charts the interval between samples, flags jumps and records them to CSV |
+| Recording | `panels/recording.py` (SD) / `panels/pc_recording.py` (host-side JSON) / `panels/upload.py` (cloud session, under PC Recording) | SD-card recording — [SENSORS.md §5](SENSORS.md#5-sd-card-recording-ble-only). Upload — [SENSORS.md §6](SENSORS.md#6-upload-a-recording-session): **Start Server Session**, then **Upload Session** (the device's PC recording) or **Upload Files…** (files from disk) |
 | Ping | `panels/ping.py`, `ping_chart.py` | Round-trip latency — [CONNECTION.md §3](CONNECTION.md#3-ping--round-trip-check) |
 | Command | `panels/command.py` | Raw/advanced commands, branching on `device.transport` — [CONNECTION.md §4](CONNECTION.md#4-raw--advanced-commands) |
 | Auth | `panels/auth.py` | Sign-in bar — [AUTH.md](AUTH.md) |

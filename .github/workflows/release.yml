@@ -2,9 +2,12 @@ name: Publish release
 
 # On a push to main that lands a new version (i.e. a merged release PR),
 # creates a GitHub Release -- and its tag -- for the version in
-# mudra_sdk/__init__.py, with that version's CHANGELOG.md section as notes.
-# Also creates releases for any existing version tags that don't have one yet
-# (backfill). Versions that already have a release are left alone.
+# mudra_sdk/__init__.py. Its text is the customer-facing release notes,
+# docs/release_notes/<version>.md (without the file's "# " heading, which is
+# the release title on GitHub); a version without that file falls back to its
+# CHANGELOG.md section. Also creates releases for any existing version tags
+# that don't have one yet (backfill). Versions that already have a release are
+# left alone, unless a manual run sets update_notes.
 
 on:
   push:
@@ -13,6 +16,14 @@ on:
       - "mudra_sdk/__init__.py"
       - ".github/workflows/release.yml"
   workflow_dispatch:
+    inputs:
+      update_notes:
+        description: >-
+          Also replace the text of releases that already exist with their
+          docs/release_notes/<version>.md, and publish drafts. Published release
+          text is frozen: run this only when the product owner approved the change.
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -34,14 +45,40 @@ jobs:
       - name: Create releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_NOTES: ${{ inputs.update_notes }}
         run: |
           current=$(sed -nE 's/^__version__ = "([^"]+)".*/\1/p' mudra_sdk/__init__.py)
           versions=$( (git tag -l; echo "$current") | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -uV)
           highest=$(echo "$versions" | tail -n 1)
 
+          # Release text for version $1, written to $2. Read from this commit
+          # (main), so older tags get the notes main has for them.
+          notes_for() {
+            if [ -f "docs/release_notes/$1.md" ]; then
+              sed '1{/^# /d}' "docs/release_notes/$1.md" | sed '/./,$!d' > "$2"
+            else
+              awk -v v="$1" '
+                index($0, "## [" v "]") == 1 { on = 1; next }
+                on && /^## \[/ { exit }
+                on { print }
+              ' CHANGELOG.md > "$2"
+            fi
+            grep -q '[^[:space:]]' "$2" || echo "Release $1." > "$2"
+          }
+
           for v in $versions; do
+            # Only the highest version is "Latest" -- a backfilled older one isn't.
+            [ "$v" = "$highest" ] && latest=true || latest=false
+            notes="$RUNNER_TEMP/notes-$v.md"
+            notes_for "$v" "$notes"
+
             if gh release view "$v" > /dev/null 2>&1; then
-              echo "Release $v already exists."
+              if [ "$UPDATE_NOTES" = "true" ] && [ -f "docs/release_notes/$v.md" ]; then
+                echo "Updating the text of release $v (latest=$latest)"
+                gh release edit "$v" --notes-file "$notes" --draft=false --latest="$latest"
+              else
+                echo "Release $v already exists."
+              fi
               continue
             fi
 
@@ -54,16 +91,7 @@ jobs:
               continue
             fi
 
-            awk -v v="$v" '
-              index($0, "## [" v "]") == 1 { on = 1; next }
-              on && /^## \[/ { exit }
-              on { print }
-            ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-            grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || echo "Release $v." > "$RUNNER_TEMP/notes.md"
-
-            # Only the highest version is "Latest" -- a backfilled older one isn't.
-            [ "$v" = "$highest" ] && latest=true || latest=false
             echo "Creating release $v at $target (latest=$latest)"
             gh release create "$v" --target "$target" --title "$v" \
-              --notes-file "$RUNNER_TEMP/notes.md" --latest="$latest"
+              --notes-file "$notes" --latest="$latest"
           done
