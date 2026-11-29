@@ -5,7 +5,9 @@
 
 Assumes the device is already connected — see
 [CONNECTION.md](CONNECTION.md). All examples below run on a connected
-`device: MudraDevice`.
+`device: MudraDevice`, except the cloud upload in §6, which doesn't need a
+device at all (only a signed-in account) unless you upload a device's PC-side
+recording.
 
 All callbacks on this page are plain `def` functions — the SDK calls them
 directly without awaiting, so an `async def` callback never runs (see
@@ -312,6 +314,12 @@ Test mode is one combined firmware command on both BLE and CDC: turning it
 on also starts the sensor, and `set_emg_test_mode(False)` stops the sensor
 again.
 
+The counter replaces channel 0 (IMU: accel-x). The loss counting runs off the
+raw stream and needs no ready callback; if you do register one (`set_on_*_ready`)
+while test mode is on, channel 0 of its data is the counter, scaled like any
+other sample. Mudra Connect's **Sensor Test** tab drives all of the above per
+sensor (`examples/mudra_connect/panels/sensor_test.py`).
+
 ## 5. SD card recording (**BLE only**)
 
 Starts/stops the device's own on-board recording to a `/SD:/REC_<n>/`
@@ -383,7 +391,130 @@ channel for gaps, for offline packet-loss analysis with no live link needed.
 
 Unlike storage/SD commands, `set_user_id` also works over CDC (`USER_ID <hex>`).
 
-## 6. Sensor pitfalls
+## 6. Upload a recording session
+
+Sends a recording to the Mudra cloud. This is separate from on-device SD
+recording in §5. Sign in first with `mudra_sdk.auth.sign_in_email`
+([AUTH.md](AUTH.md)) — `MudraServer` sends the access token stored by the
+last sign-in. That token is kept on disk, so it is still used after
+`auth.logout()` or in a new process; with no stored token, every call raises
+`requests.HTTPError` ("Unauthorized: No valid access token available").
+
+**Start Server Session** opens the session and returns its id. No device
+has to be connected:
+
+```python
+import platform
+from mudra_sdk import __version__
+from mudra_sdk.cloud.mudra_server import MudraServer
+
+session_id = MudraServer().start_upload(
+    app={"name": "mudra_pro", "version": __version__, "platform": platform.system()},
+    general={
+        "description": "Mudra Pro recording",
+        "timestamp": "2026-10-06T06:00:00Z",
+    },
+    additional_info={},
+)
+```
+
+`app` is the client (`name` is `mudra_pro` in the reference app, plus a
+version and platform). `general` is the session description and a UTC
+timestamp. `additional_info` is optional and has no fixed keys — pass `{}`,
+omit it, or pass `None` (stored as `{}`), or any dict you want written onto
+the session next to `app` and `general`. The connect app sends `{}`.
+
+Each upload then attaches one input and its files. `input_info` is
+an object with only `name` and `info`.
+
+When a device is connected, that input comes from the device, and the
+payload is its PC-side JSON recording. Start and stop a PC recording first,
+then read `get_json_recording()`. Recording a sensor keeps it powered on
+while the recording runs, even with no `set_on_*_ready` callback (§1):
+
+```python
+from mudra_sdk.models.enums import RecordingDataType
+
+await device.start_recording([
+    RecordingDataType.emg1, RecordingDataType.emg2, RecordingDataType.emg3,
+    RecordingDataType.emgTS,
+])
+await asyncio.sleep(10)
+await device.stop_recording()
+```
+
+`RecordingDataType` has one member per sensor channel: `emg1`–`emg3` +
+`emgTS`, hand IMU `acc1`–`acc3`/`accTS` and `gyro1`–`gyro3`/`gyroTS`, finger
+IMU `accF1`–`accF3`/`accFTS` and `gyroF1`–`gyroF3`/`gyroFTS`, hand PPG
+`ppgH1`, `ppgH2`/`ppgHTS`, and finger PPG `ppgF1`, `ppgF2`/`ppgFTS` — plus
+`button`, `fsr` and `endAppTS`.
+
+The JSON is uploaded as `recording_session.json`; `upload_json_data` raises
+`ValueError` if it is empty (`""` or `"null"`):
+
+```python
+def on_progress(file_index, total_files, percent, status):
+    print(status, f"{percent:.0f}%" if percent >= 0 else "")
+
+firmware = device.get_firmware_version_info()
+license_info = device.get_license_device_info()
+try:
+    is_charging = device.get_is_charging()
+except AttributeError:   # not reported by the device yet (just after connect)
+    is_charging = False
+input_info = {
+    "name": device.name or "unknown",
+    "info": {
+        "is_charging": is_charging,
+        "fw_version": firmware.version_string if firmware else "0.0.0.0",
+        "serial_number": (
+            license_info.serial if license_info and license_info.serial else "unknown"
+        ),
+    },
+}
+MudraServer().upload_json_data(
+    session_id,
+    input_info,
+    device.get_json_recording(),
+    on_progress=on_progress,
+)
+```
+
+`on_progress(file_index, total_files, percent, status)` reports multipart
+progress from worker threads. `percent` is negative while the upload is being
+completed.
+
+Local files (videos, ROS bags, …) go through `upload_data`, with or without
+a device connected: `input_info` is a connected device's (as above) or one
+you build yourself. `upload_data` uploads every path you pass. The reference
+app's **Upload Files…** button reads `input_info` from a `device.json` (only
+`name` and `info`) that the user selects along with the recordings — or,
+without one, from the window's device — and leaves that file out of
+`file_paths`:
+
+```python
+file_paths = ["/path/to/video.mp4", "/path/to/data.bag"]
+MudraServer().upload_data(
+    session_id, input_info, file_paths, on_progress=on_progress
+)
+```
+
+`upload_data` raises `ValueError` for an empty `file_paths` list and
+`FileNotFoundError` if a path doesn't exist.
+
+All three calls (`start_upload`, `upload_json_data`, `upload_data`) are
+synchronous HTTP. A failed multipart upload is aborted
+before the error is re-raised. The reference app runs them on a worker
+thread so they don't block the asyncio loop
+([`examples/mudra_connect/panels/upload.py`](../examples/mudra_connect/panels/upload.py)).
+In the connect app this sits under **PC Recording** on each device window's
+Recording tab: **Start Server Session**, then **Upload Session** (the
+device's PC recording) or **Upload Files…** (files from disk).
+
+`get_json_recording()` needs the native library. Uploading files that are
+already on disk does not.
+
+## 7. Sensor pitfalls
 
 - **Changing config on a live sensor** — `set_*_odr`/`set_*_res`/range calls
   don't disable the sensor for you; see §3 above. Disable

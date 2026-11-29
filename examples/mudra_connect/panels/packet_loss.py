@@ -1,16 +1,19 @@
-"""Packet-loss test panel.
+"""Packet-loss half of the Sensor Test tab (panels/sensor_test.py builds the
+tab and owns Start/Stop; this module owns the native loss figures, the ODR
+combo, the alert badge and the loss-% chart).
 
 The counter-loss detection itself is entirely native (see
 ``ComputationManager::GetPacketLossStats``/``ResetPacketLossStats``, backed
 by ``PacketLossStats`` in ``core/Computation/CommonTypes.h``) and runs off
 the raw byte stream regardless of whether anything is listening for it —
 completely independent of the sensor's normal "ready" data path
-(``set_on_*_ready``, used by the Explorer tab). This panel only drives:
+(``set_on_*_ready``). Start (sensor_test.start) drives:
 
   1. Apply the chosen ODR.
   2. Enable test mode — one firmware command that both resets the counter
      AND starts the sensor (``set_*_test_mode(True)``); no ready-callback
-     needed to make it stream.
+     needed to make it stream. (The Sensor Test tab registers one anyway, to
+     decode the timestamp the bench firmware puts on channel 1.)
 
 Then ``tick()`` (called once per app refresh) polls the windowed loss %
 for whichever sensors are running and updates the label + shared chart
@@ -26,7 +29,7 @@ from tkinter import ttk
 from mudra_sdk.models.enums import IMUODR, PPGODR
 
 from ..state import DeviceState
-from ..theme import ACCENT, BG_PANEL, ERR, FG_MUTED, FONT_SMALL, FONT_UI_BOLD, OK, WARN, px
+from ..theme import BG_PANEL, ERR, FG_MUTED, FONT_SMALL, FONT_UI_BOLD, OK, WARN, px
 from ..widgets import combo
 
 SENSORS = ("EMG", "IMU_H", "IMU_F", "PPG_H", "PPG_F")
@@ -74,7 +77,7 @@ def _alert_for(pct: float):
     return _ALERT_OK
 
 
-def _test_mode_setter(device, sensor: str):
+def test_mode_setter(device, sensor: str):
     return {
         "EMG": device.set_emg_test_mode,
         "IMU_H": device.set_h_imu_test_mode,
@@ -84,7 +87,7 @@ def _test_mode_setter(device, sensor: str):
     }[sensor]
 
 
-def _odr_setter(device, sensor: str):
+def odr_setter(device, sensor: str):
     return {
         "EMG": device.set_emg_odr,
         "IMU_H": device.set_h_imu_odr,
@@ -175,9 +178,9 @@ def tick(state: DeviceState) -> None:
 
 def _apply_odr(state: DeviceState, sensor: str) -> None:
     """Apply the ODR combo's value immediately on selection -- same
-    apply-on-change pattern as every other ODR combo in the app now, instead
-    of only being read implicitly when Start is pressed. Harmless either
-    way: Start re-reads and re-applies it regardless, and firmware's
+    apply-on-change pattern as every other ODR combo in the app, instead of
+    only being read implicitly when Start is pressed. Harmless either way:
+    Start re-reads and re-applies it regardless, and firmware's
     config-while-running guard rejects this with ERR_BUSY (surfaced via the
     command-error callback) if the test is currently active for this
     sensor -- same as pressing Start mid-test would."""
@@ -187,39 +190,21 @@ def _apply_odr(state: DeviceState, sensor: str) -> None:
     odr = _odr_enum(state.device, sensor).from_value(int(combo_widget.get()))
     if odr is None:
         return
-    state.run_device(f"{sensor}_ODR", lambda d: _odr_setter(d, sensor)(odr))
+    state.run_device(f"{sensor}_ODR", lambda d: odr_setter(d, sensor)(odr))
 
 
-def start_test(state: DeviceState, sensor: str) -> None:
-    device = state.connected_device()
-    if device is None:
-        if state.set_status is not None:
-            state.set_status("Connect a device before starting the packet-loss test")
-        return
-    if state.packet_loss_active.get(sensor):
-        return
-
+def selected_odr(state: DeviceState, device, sensor: str):
+    """The ODR enum member the sensor's combo shows (None if unparseable)."""
     combo_widget = state.packet_loss_odr_combos.get(sensor)
     odr_value = int(combo_widget.get()) if combo_widget is not None else _odr_default(device, sensor)
-    odr = _odr_enum(device, sensor).from_value(odr_value)
+    return _odr_enum(device, sensor).from_value(odr_value)
 
+
+def mark_started(state: DeviceState, sensor: str) -> None:
+    """UI side of Start: polling on, chart line and labels reset."""
     if state.packet_loss_chart is not None:
         state.packet_loss_chart.clear(sensor)
     state.packet_loss_active[sensor] = True
-
-    assert state.bridge is not None
-    state.bridge.ensure_running()
-
-    async def _run() -> None:
-        if odr is not None:
-            await _odr_setter(device, sensor)(odr)
-        # One command: resets the native counters, replaces channel 0 with
-        # the incrementing counter, AND starts the sensor (firmware-side).
-        await _test_mode_setter(device, sensor)(True)
-
-    state.bridge.submit(_run())
-    if state.set_status is not None:
-        state.set_status(f"Packet-loss test started: {_SENSOR_LABELS[sensor]}")
     label = state.packet_loss_labels.get(sensor)
     if label is not None:
         label.configure(text=f"{_SENSOR_LABELS[sensor]} — running...")
@@ -229,10 +214,10 @@ def start_test(state: DeviceState, sensor: str) -> None:
         alert_label.configure(text=text, fg=color, font=font)
 
 
-def stop_test(state: DeviceState, sensor: str) -> None:
+def mark_stopped(state: DeviceState, sensor: str) -> None:
+    """UI side of Stop: polling off, the loss window reset, labels idle."""
     device = state.connected_device()
     state.packet_loss_active[sensor] = False
-
     if device is not None:
         _window_resetter(device, sensor)()
     state.packet_loss_pct_by_sensor[sensor] = 0.0
@@ -246,115 +231,52 @@ def stop_test(state: DeviceState, sensor: str) -> None:
         text, color, font = _ALERT_IDLE
         alert_label.configure(text=text, fg=color, font=font)
 
-    async def _run() -> None:
-        if device is not None:
-            # One command: stops the sensor AND clears test mode.
-            await _test_mode_setter(device, sensor)(False)
 
-    assert state.bridge is not None
-    state.bridge.submit(_run())
-    if state.set_status is not None:
-        state.set_status(f"Packet-loss test stopped: {_SENSOR_LABELS[sensor]}")
+def build_odr_and_alert(header: tk.Widget, state: DeviceState, sensor: str) -> None:
+    """The sensor's ODR combo and its loss-alert badge, packed left into
+    ``header`` (its Sensor Test row)."""
+    state.packet_loss_active.setdefault(sensor, False)
+    ttk.Label(header, text="ODR", anchor="w").pack(side=tk.LEFT, padx=(px(4), px(2)))
+    odr_combo = combo(
+        header,
+        [e.value_int for e in _odr_enum(state.device, sensor)],
+        _odr_default(state.device, sensor),
+        width=6,
+    )
+    odr_combo.pack(side=tk.LEFT, padx=(0, px(6)))
+    odr_combo.bind("<<ComboboxSelected>>", lambda _evt, s=sensor: _apply_odr(state, s))
+    state.packet_loss_odr_combos[sensor] = odr_combo
 
-
-def build_packet_loss_ui(parent: tk.Widget, state: DeviceState) -> None:
-    tk.Label(
-        parent,
-        text="Packet-Loss Test",
+    alert_label = tk.Label(
+        header,
+        text=_ALERT_IDLE[0],
+        width=6,
         bg=BG_PANEL,
-        fg=ACCENT,
-        font=FONT_UI_BOLD,
-        anchor="w",
-    ).pack(fill=tk.X, padx=8, pady=(8, 4))
+        fg=_ALERT_IDLE[1],
+        font=_ALERT_IDLE[2],
+        anchor="center",
+    )
+    alert_label.pack(side=tk.LEFT, padx=(0, px(6)))
+    state.packet_loss_alert_labels[sensor] = alert_label
 
-    tk.Label(
+
+def build_stats_label(parent: tk.Widget, state: DeviceState, sensor: str) -> None:
+    """The sensor's native loss line (rate, samples, lost, overall / last ~1s %)."""
+    label = tk.Label(
         parent,
-        text=(
-            "Replaces each sensor's channel 0 with a firmware-side incrementing "
-            "counter. Any gap in the counter as it arrives here means samples "
-            "were dropped in transit (not a firmware bug). The dashed line on "
-            "the chart marks each sensor's current (last ~1s) loss level; "
-            "the badge next to its ODR flags the same value against "
-            "escalating tiers: OK under 5%, then 5/10/15/20%."
-        ),
+        text=f"{_SENSOR_LABELS[sensor]} — not running",
         bg=BG_PANEL,
         fg=FG_MUTED,
         font=FONT_SMALL,
         anchor="w",
         justify=tk.LEFT,
-        wraplength=px(560),
-    ).pack(fill=tk.X, padx=8, pady=(0, 8))
+        wraplength=px(420),
+    )
+    label.pack(fill=tk.X, padx=(px(18), 0))
+    state.packet_loss_labels[sensor] = label
 
-    for sensor in SENSORS:
-        state.packet_loss_active.setdefault(sensor, False)
 
-        row = tk.Frame(parent, bg=BG_PANEL)
-        row.pack(fill=tk.X, padx=8, pady=4)
-
-        header = tk.Frame(row, bg=BG_PANEL)
-        header.pack(fill=tk.X)
-        tk.Label(
-            header,
-            text=_SENSOR_LABELS[sensor],
-            width=10,
-            bg=BG_PANEL,
-            fg="#dddddd",
-            font=FONT_SMALL,
-            anchor="w",
-        ).pack(side=tk.LEFT)
-
-        ttk.Label(header, text="ODR Hz", width=7, anchor="w").pack(side=tk.LEFT, padx=(4, 2))
-        odr_combo = combo(
-            header,
-            [e.value_int for e in _odr_enum(state.device, sensor)],
-            _odr_default(state.device, sensor),
-            width=6,
-        )
-        odr_combo.pack(side=tk.LEFT, padx=(0, 8))
-        odr_combo.bind(
-            "<<ComboboxSelected>>", lambda _evt, s=sensor: _apply_odr(state, s)
-        )
-        state.packet_loss_odr_combos[sensor] = odr_combo
-
-        alert_label = tk.Label(
-            header,
-            text=_ALERT_IDLE[0],
-            width=6,
-            bg=BG_PANEL,
-            fg=_ALERT_IDLE[1],
-            font=_ALERT_IDLE[2],
-            anchor="center",
-        )
-        alert_label.pack(side=tk.LEFT, padx=(0, 8))
-        state.packet_loss_alert_labels[sensor] = alert_label
-
-        ttk.Button(
-            header,
-            text="Stop",
-            width=8,
-            command=lambda s=sensor: stop_test(state, s),
-        ).pack(side=tk.RIGHT, padx=(4, 0))
-        ttk.Button(
-            header,
-            text="Start",
-            width=8,
-            command=lambda s=sensor: start_test(state, s),
-        ).pack(side=tk.RIGHT)
-
-        label = tk.Label(
-            row,
-            text=f"{_SENSOR_LABELS[sensor]} — not running",
-            bg=BG_PANEL,
-            fg=FG_MUTED,
-            font=FONT_SMALL,
-            anchor="w",
-        )
-        label.pack(fill=tk.X, padx=(10, 0))
-        state.packet_loss_labels[sensor] = label
-
-    chart_wrap = tk.Frame(parent, bg="#101010")
-    chart_wrap.pack(fill=tk.BOTH, expand=True, padx=4, pady=(8, 4))
-
+def build_loss_chart(parent: tk.Widget, state: DeviceState) -> None:
     from ..packet_loss_chart import PacketLossChart
 
-    state.packet_loss_chart = PacketLossChart(chart_wrap, list(SENSORS))
+    state.packet_loss_chart = PacketLossChart(parent, list(SENSORS))

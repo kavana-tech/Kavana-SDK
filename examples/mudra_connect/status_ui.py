@@ -97,6 +97,9 @@ def update_sensor_indicator(
     if ui is not None:
         set_indicator(ui["dot"], color)
         set_text(ui["text"], summary, foreground=FG_MUTED)
+    ts_dot = state.ts_sensor_dots.get(sensor_key)
+    if ts_dot is not None:
+        set_indicator(ts_dot, color)
 
     cfg_key = config_key or sensor_key
     for label in state.config_status_labels.get(cfg_key, []):

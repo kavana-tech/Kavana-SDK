@@ -9,7 +9,7 @@ the guide pages it links to explain the design in more depth.
 Almost everything in this SDK is **fire-and-forget** — the reply comes back
 asynchronously through a registered callback, not the coroutine's return
 value. Register the callback *before* triggering the request if you need to
-be sure not to miss it. See [SENSORS.md §6](SENSORS.md#6-sensor-pitfalls) and
+be sure not to miss it. See [SENSORS.md §7](SENSORS.md#7-sensor-pitfalls) and
 [CALLBACKS.md](CALLBACKS.md).
 
 ## Sensor data never arrives
@@ -78,6 +78,31 @@ See [AUTH.md](AUTH.md) for the full checklist.
 - **On CDC** — every SD/storage call reports `BtCmdStatus.ERR_UNKNOWN`
   immediately; there is no SD storage protocol over CDC at all, by design.
 
+## Recording upload fails
+
+Cloud upload ([SENSORS.md §6](SENSORS.md#6-upload-a-recording-session)) is
+separate from SD recording above. Sign in before **Start Server Session**.
+
+- **Not signed in** — with no stored access token, `start_upload` /
+  `upload_json_data` / `upload_data` raise
+  `requests.HTTPError("Unauthorized: No valid access token available")`.
+  Sign in first; see [AUTH.md](AUTH.md). Note the reverse case too: the
+  cloud client keeps its tokens in `~/.mudra_sdk/auth_storage.json`, so
+  uploads keep working after `auth.logout()` and in a new process. To sign
+  out fully, also call `from mudra_sdk.cloud import AuthStorage; AuthStorage().clear()`.
+- **"No recording JSON yet"** (connect app) / **`ValueError: No recording
+  JSON to upload`** (SDK) — a connected device uploads
+  `get_json_recording()`. Start and stop a PC recording first.
+- **"Connect a device, or include device.json."** (connect app, **Upload
+  Files…**) — the files need input data: either a `device.json` whose only
+  keys are `name` and `info`, selected with them, or the window's device
+  still connected. Pick at least one file besides `device.json`; the app
+  doesn't upload `device.json` itself.
+  Called directly, `upload_data` raises `ValueError` for an empty
+  `file_paths` and `FileNotFoundError` for a missing path.
+- **Native library missing** — `get_json_recording()` needs it. Uploading
+  files already on disk does not.
+
 ## The native library won't load
 
 Symptom: a log warning ("Could not load native library: ...") right after
@@ -85,8 +110,8 @@ constructing `Mudra()`. `Mudra()` itself still constructs, but the library
 is **required for any device work**: every `MudraDevice` raises
 `RuntimeError("Native library is not loaded")` when it's created (so scans
 find nothing), and command encoding, sensor-data parsing and
-`get_json_recording()` all depend on it. Only cloud calls (`mudra_sdk.auth`
-and the cloud client) work without it.
+`get_json_recording()` all depend on it. Only cloud calls (`mudra_sdk.auth`,
+`MudraServer` — e.g. uploading files already on disk) work without it.
 
 - Check that a prebuilt binary exists for your platform/arch under
   `mudra_sdk/libs/<platform>/<arch>/`.
