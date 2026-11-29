@@ -14,7 +14,8 @@
 | **[`README.md`](../README.md)** | Repo landing page: what this SDK is, quick start, pointer to the usage guide. |
 | **[`AGENTS.md`](../AGENTS.md)** | Agent entry point: **Rule 0** (sign in *before* connecting — the SDK then provisions the device's license itself on every connect) and **Rule 1** (your app turns off the sensors it enables), plus a signpost to the rest. Auto-loaded by most coding agents, so it's the first thing a downstream project's agent reads. |
 | **[`docs/SDK_USAGE.md`](SDK_USAGE.md)** | The main usage guide: package layout, setup, core architecture, a minimal end-to-end example. Links out to every page below. |
-| **[`CHANGELOG.md`](../CHANGELOG.md)** | What changed, release by release. |
+| **[`CHANGELOG.md`](../CHANGELOG.md)** | What changed, release by release (developer changelog). |
+| **[`docs/release_notes/`](release_notes/history.md)** | Customer-facing release notes, one file per version (`<version>.md`): what the version supports as a whole (Version features), then New Features, Bug Fixes and Breaking Changes. The text of each GitHub release, and the site's "What's new" section. |
 | **[`pyproject.toml`](../pyproject.toml)** | Packaging metadata: makes the SDK `pip`-installable from the repo (dependencies, the native library as package data, the `lsl` extra). Version comes from `mudra_sdk.__version__`. |
 | **[`supported_firmware.json`](../supported_firmware.json)** | The one firmware version per model this SDK version supports. Single source for the "Firmware compatibility" statements in `README.md`, `AGENTS.md`, `docs/installation.md` and `docs/supported_devices.md` — generated blocks: never hand-edit between the `firmware-versions` markers. |
 | **[Docs site](https://kavana-tech.github.io/Kavana-SDK/)** | The `docs/` guides below plus the site-only pages, published as a browsable Sphinx site (installation, quickstart, API reference). `README.md`, `AGENTS.md` and this map aren't on it. |
@@ -37,6 +38,7 @@ Written for the docs site, not duplicated elsewhere. Readable on GitHub too.
 | Doc | What it is |
 | --- | --- |
 | **[`index.rst`](index.rst)** | Site landing page and master toctree. |
+| **[`release_notes/`](release_notes/history.md)** | "What's new": `index.md` shows the current release's notes, `history.md` lists every release, one page each. |
 | **[`installation.md`](installation.md)** | Requirements, installing dependencies, the native library, which calls are `async`. |
 | **[`getting_started.md`](getting_started.md)** | Quickstart: scan, connect and stream over BLE or USB-CDC with the same calls. |
 | **[`supported_devices.md`](supported_devices.md)** | Mudra Pro vs. Mudra Ultimate (EMG channels/AFE, model-specific extras) and the firmware this SDK release supports. |
