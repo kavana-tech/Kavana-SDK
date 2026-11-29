@@ -1879,19 +1879,3 @@ class MudraDevice(BLEDevice):
     async def stop_recording(self):
         self._data_recorder.stop_recording(self._computation_wrapper)
         await self._update_state_enabled()
-
-    async def upload_recording(
-        self,
-        on_progress: Optional[Callable[[int, int, float, str], None]] = None,
-    ) -> None:
-        if not self.is_recording_enabled():
-            return
-
-        def _sync_upload() -> None:
-            self._data_recorder.upload_recording(
-                self._computation_wrapper,
-                on_progress=on_progress,
-            )
-
-        loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, _sync_upload)

@@ -14,7 +14,7 @@ import base64
 import json
 from typing import Optional
 
-from .cloud import MudraServerClient, SigninRequest
+from .cloud import MudraServer, SigninRequest
 from .models import firmware_protocol as fp
 
 APPLICATION = "MUDRA_LINK"
@@ -49,7 +49,7 @@ def sign_in_email(email: str, password: str) -> str:
     """Sign in with email/password. Returns the account's Mudra Pro tier
     ("FREE"/"PLUS"/"PRO"); raises on failure."""
     global _session, _user_ref
-    client = MudraServerClient()
+    client = MudraServer()
     client.sign_in_api_call(SigninRequest(email.strip(), password, "Python", APPLICATION).to_json())
     me = client.get_user_info_api_call({"application": _TIER_APPLICATION})
     _session = (me.get("mudraProTier") or "FREE").upper()
@@ -76,7 +76,7 @@ async def provision_device(device, set_status=print) -> None:
     server and send it to the device; signed out -> do nothing."""
     if _session is None:
         return
-    token = MudraServerClient().get_pro_license(None)
+    token = MudraServer().get_pro_license(None)
     if not token:
         set_status("no license token from server")
         return

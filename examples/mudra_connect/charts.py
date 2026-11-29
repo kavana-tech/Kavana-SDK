@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections import deque
 from threading import Lock
@@ -12,6 +13,8 @@ import tkinter as tk
 try:
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
     from matplotlib.figure import Figure
+    from matplotlib.patches import Rectangle
+    from matplotlib.transforms import Bbox, IdentityTransform
     import matplotlib as _mpl
 
     _mpl.rcParams["path.simplify"] = True
@@ -29,8 +32,24 @@ if TYPE_CHECKING:
 # 1.0 => each panel's sample count is exactly its ODR (e.g. 3200 samples
 # shown for a 3200 Hz sensor), not a multiple of it.
 WINDOW_SECONDS = 1.0
+# Per-group multiplier on that window. PPG is slow (25 Hz at boot) and a
+# heartbeat is ~1 s, so a single window showed barely one pulse; 5x shows
+# several beats (12.8 s at 25 Hz, 5 s at 100 Hz).
+WINDOW_SCALE: Dict[str, int] = {
+    "PPG_H_CH0": 5,
+    "PPG_H_CH1": 5,
+    "PPG_F_CH0": 5,
+    "PPG_F_CH1": 5,
+}
 CHART_REFRESH_MS = 50
-PPG_AUTOSCALE_EVERY = 8
+# PPG panels autoscale their Y axis (SENSOR_YLIM is None for them) with
+# hysteresis: a new range is set only when the visible window leaves the
+# current one, or fills less than PPG_YLIM_SHRINK of it. The new range pads
+# the data by PPG_YLIM_PAD of its span on each side. Rescaling whenever the
+# 1 s window's min/max moved (i.e. nearly every check) made the PPG charts
+# jump constantly; a Y-range change redraws only that panel (_redraw_panels).
+PPG_YLIM_PAD = 0.25
+PPG_YLIM_SHRINK = 0.3
 RATE_WINDOW_S = 1.0
 
 # Peak-envelope display resolution per panel — matplotlib has no built-in
@@ -224,12 +243,13 @@ _MARGIN_BOTTOM_INCHES = 0.61
 _ROW_GAP_INCHES = 0.46
 
 
-def _calc_window_len(odr_hz: int) -> int:
-    """Sample count spanning WINDOW_SECONDS at `odr_hz` — this IS the chart's
-    point count / buffer capacity for that sensor, so a 3200 Hz EMG stream
-    gets a much wider (16x) window than a 200 Hz one, instead of every
-    sensor being squeezed/stretched to fit the same fixed point count."""
-    return max(64, int(WINDOW_SECONDS * max(1, odr_hz)))
+def _calc_window_len(group: str, odr_hz: int) -> int:
+    """Sample count spanning WINDOW_SECONDS at `odr_hz`, times the group's
+    WINDOW_SCALE — this IS the chart's point count / buffer capacity for
+    that sensor, so a 3200 Hz EMG stream gets a much wider (16x) window than
+    a 200 Hz one, instead of every sensor being squeezed/stretched to fit the
+    same fixed point count."""
+    return max(64, int(WINDOW_SECONDS * max(1, odr_hz))) * WINDOW_SCALE.get(group, 1)
 
 
 def scale_channel_blocked(sensor: str, flat: List[float]) -> List[float]:
@@ -252,6 +272,24 @@ def _bin_bounds(window_len: int, bins: int) -> Optional[List[tuple[int, int]]]:
             end = start + 1
         bounds.append((start, min(end, window_len)))
     return bounds
+
+
+def _autoscale_ylim(ax, ys: List[float]) -> bool:
+    """Fit `ax`'s Y range to `ys` with hysteresis (see PPG_YLIM_PAD /
+    PPG_YLIM_SHRINK). Returns True if the range changed."""
+    if not ys:
+        return False
+    lo = min(ys)
+    hi = max(ys)
+    if hi <= lo:
+        return False
+    cur_lo, cur_hi = ax.get_ylim()
+    span = hi - lo
+    if lo >= cur_lo and hi <= cur_hi and span >= PPG_YLIM_SHRINK * (cur_hi - cur_lo):
+        return False
+    pad = PPG_YLIM_PAD * span
+    ax.set_ylim(lo - pad, hi + pad)
+    return True
 
 
 def _envelope_xy(
@@ -296,8 +334,10 @@ class SensorCharts:
         self._lines: Dict[str, list] = {}
         self._axes: Dict[str, object] = {}
         self._bgs: Dict[str, object] = {}
+        # Each panel's extent incl. title and tick labels, display coords —
+        # what _redraw_panels clears. Refreshed on every full redraw.
+        self._tight: Dict[str, object] = {}
         self._dirty: set[str] = set()
-        self._ppg_frame = 0
         self._blit_ready = False
         self._resize_after = None
         self._rate_counts: Dict[str, int] = {s: 0 for s in SENSOR_PANELS}
@@ -305,7 +345,7 @@ class SensorCharts:
         self._rate_t0 = time.perf_counter()
         self._odr_hz = dict(SENSOR_ODR_HZ)
         self._window_len: Dict[str, int] = {
-            group: _calc_window_len(hz) for group, hz in SENSOR_ODR_HZ.items()
+            group: _calc_window_len(group, hz) for group, hz in SENSOR_ODR_HZ.items()
         }
         self._bin_bounds: Dict[str, Optional[List[tuple[int, int]]]] = {}
         self._display_xs: Dict[str, List[int]] = {}
@@ -330,9 +370,7 @@ class SensorCharts:
         widget = self.canvas.get_tk_widget()
         widget.configure(bg="#101010", highlightthickness=0)
         widget.pack(fill=tk.BOTH, expand=True)
-        self.canvas.draw()
-        self._capture_backgrounds()
-        self._blit_ready = True
+        self._full_redraw()
         # add="+": FigureCanvasTkAgg.__init__() already bound its own
         # <Configure> handler on this same widget (backend_tk's
         # FigureCanvasTk.resize -> _resize_figure_for_canvas_size, which is
@@ -566,6 +604,77 @@ class SensorCharts:
         for panel_id, ax in self._axes.items():
             self._bgs[panel_id] = self.canvas.copy_from_bbox(ax.bbox)
 
+    def _full_redraw(self) -> None:
+        """Redraw the whole figure, capture fresh blit backgrounds, then
+        put the lines back. Every line is animated=True, so canvas.draw()
+        leaves it out: without the draw_artist pass below, every chart
+        showed just its empty background until the next refresh tick — a
+        visible flicker on each full redraw (and blank charts after a
+        resize while nothing is streaming)."""
+        self.canvas.draw()
+        self._capture_backgrounds()
+        renderer = self.canvas.get_renderer()
+        self._tight = {pid: ax.get_tightbbox(renderer) for pid, ax in self._axes.items()}
+        for panel_id in self._panel_order:
+            ax = self._axes[panel_id]
+            for line in self._lines[panel_id]:
+                ax.draw_artist(line)
+        self.canvas.blit(self.figure.bbox)
+        self._blit_ready = True
+
+    def _redraw_panels(self, panel_ids: List[str]) -> None:
+        """Redraw only `panel_ids` (axes, ticks, labels, then lines) after
+        their Y range changed — a full canvas.draw() of the whole figure
+        takes ~80 ms, which froze every chart on each PPG rescale. Clears
+        the union of each panel's old and new extents (tick labels can get
+        wider or narrower) to the figure background first; any other panel
+        reaching into that area is cleared and redrawn with it, so nothing
+        nearby is erased or drawn twice."""
+        renderer = self.canvas.get_renderer()
+        boxes = []
+        for pid in panel_ids:
+            new = self._axes[pid].get_tightbbox(renderer)
+            old = self._tight.get(pid)
+            boxes.extend(b for b in (old, new) if b is not None)
+            self._tight[pid] = new
+        if not boxes:
+            return
+        redraw = set(panel_ids)
+        region = Bbox.union(boxes).padded(2)
+        while True:
+            extra = {
+                pid for pid, box in self._tight.items()
+                if pid not in redraw and box is not None and box.overlaps(region)
+            }
+            if not extra:
+                break
+            redraw |= extra
+            region = Bbox.union([region] + [self._tight[pid].padded(2) for pid in extra])
+        region = Bbox.intersection(region, self.figure.bbox)
+        if region is None:
+            return
+        # Whole pixels, so the clear leaves no half-blended edge behind.
+        x0, y0 = math.floor(region.x0), math.floor(region.y0)
+        x1, y1 = math.ceil(region.x1), math.ceil(region.y1)
+        clear = Rectangle(
+            (x0, y0), x1 - x0, y1 - y0,
+            transform=IdentityTransform(),
+            facecolor=self.figure.get_facecolor(),
+            edgecolor="none",
+            antialiased=False,
+        )
+        clear.set_figure(self.figure)
+        clear.draw(renderer)
+        for pid in self._panel_order:
+            if pid not in redraw:
+                continue
+            ax = self._axes[pid]
+            ax.draw(renderer)  # skips the animated lines
+            self._bgs[pid] = self.canvas.copy_from_bbox(ax.bbox)
+            for line in self._lines[pid]:
+                ax.draw_artist(line)
+        self.canvas.blit(Bbox.from_extents(x0, y0, x1, y1))
+
     def _on_resize(self, _event=None) -> None:
         widget = self.canvas.get_tk_widget()
         if self._resize_after is not None:
@@ -586,9 +695,7 @@ class SensorCharts:
         # fixed-inch margins (_MARGIN_LEFT_INCHES/_RIGHT_INCHES) need
         # recomputing against the new width too.
         self._relayout()
-        self.canvas.draw()
-        self._capture_backgrounds()
-        self._blit_ready = True
+        self._full_redraw()
 
     def set_odr(self, group: str, hz: int) -> None:
         """Update `group`'s assumed ODR and, if it actually changed, resize
@@ -604,7 +711,7 @@ class SensorCharts:
         if group not in self._odr_hz or hz <= 0 or hz == self._odr_hz[group]:
             return
         self._odr_hz[group] = hz
-        new_len = _calc_window_len(hz)
+        new_len = _calc_window_len(group, hz)
         if new_len == self._window_len.get(group):
             return
 
@@ -768,9 +875,8 @@ class SensorCharts:
                 group: [list(buf) for buf in self._buffers[group]] for group in dirty
             }
 
-        self._ppg_frame += 1
-        need_full = not self._blit_ready
         touched_panels: List[str] = []
+        rescaled: List[str] = []
         for panel_id in self._panel_order:
             group = self._panel_group[panel_id]
             if group not in snapshots:
@@ -787,22 +893,19 @@ class SensorCharts:
                 lines[line_idx].set_ydata(_envelope_xy(channels[ch_idx], bounds))
             ylim = SENSOR_YLIM[group]
             if ylim is None:
-                if self._ppg_frame % PPG_AUTOSCALE_EVERY == 0:
-                    ys = channels[indices[0]] if indices else channels[0]
-                    lo = min(ys)
-                    hi = max(ys)
-                    if hi > lo:
-                        pad = 0.05 * (hi - lo)
-                        ax.set_ylim(lo - pad, hi + pad)
-                        need_full = True
+                ys = channels[indices[0]] if indices else channels[0]
+                if _autoscale_ylim(ax, ys):
+                    rescaled.append(panel_id)
 
-        if need_full or not self._blit_ready:
-            self.canvas.draw()
-            self._capture_backgrounds()
-            self._blit_ready = True
+        if not self._blit_ready:
+            self._full_redraw()
             return
 
+        if rescaled:
+            self._redraw_panels(rescaled)
         for panel_id in touched_panels:
+            if panel_id in rescaled:
+                continue
             ax = self._axes[panel_id]
             bg = self._bgs.get(panel_id)
             if bg is None:

@@ -37,22 +37,12 @@ class ChangeNameRequest:
         }
 
 
-# ==================== Video Upload (Multipart)  ====================
-
-
-@dataclass
-class UploadVideoRequest:
-    """Request for data/upload/directVideoRecording API - presigned URLs for multipart upload"""
-    file_name: str
-    part_count: int
-
-    def to_json(self) -> Dict[str, Any]:
-        return {'fileName': self.file_name, 'partCount': self.part_count}
+# ==================== Recording Session Multipart ====================
 
 
 @dataclass
 class PresignedUrlPart:
-    """Single presigned URL entry in VideoUploadResponse.presignedUrls"""
+    """Single presigned URL entry for a multipart upload part"""
     part_number: int
     url: str
 
@@ -63,28 +53,8 @@ class PresignedUrlPart:
             url=data.get('url', ''),
         )
 
-
-@dataclass
-class VideoUploadResponse:
-    """Response from data/upload/directVideoRecording API"""
-    file_name: str
-    folder_name: str
-    upload_id: str
-    object_key: str
-    presigned_urls: list
-
-    @classmethod
-    def from_json(cls, data: Dict[str, Any]) -> 'VideoUploadResponse':
-        presigned_urls_list = data.get('presignedUrls', []) or []
-        parts = [PresignedUrlPart.from_json(p) for p in presigned_urls_list]
-        parts.sort(key=lambda p: p.part_number)
-        return cls(
-            file_name=data.get('fileName', ''),
-            folder_name=data.get('folderName', ''),
-            upload_id=data.get('uploadId', ''),
-            object_key=data.get('objectKey', ''),
-            presigned_urls=parts,
-        )
+    def to_json(self) -> Dict[str, Any]:
+        return {'partNumber': self.part_number, 'url': self.url}
 
 
 @dataclass
@@ -104,54 +74,184 @@ class UploadedPart:
         )
 
 
+# ==================== Recording Session ====================
+
+
 @dataclass
-class CompleteVideoRecordingRequest:
-    """Request body for data/upload/completeVideoRecording API"""
-    upload_id: str
-    object_key: str
-    parts: list  # List[UploadedPart]
+class RecordingSessionStartResponse:
+    """Response from data/recordingSession/start API"""
+    session_id: str
+
+    @classmethod
+    def from_json(cls, data: Dict[str, Any]) -> 'RecordingSessionStartResponse':
+        return cls(session_id=data.get('sessionId', '') or '')
+
+    def to_json(self) -> Dict[str, str]:
+        return {'sessionId': self.session_id}
+
+
+@dataclass
+class RecordingSessionUpdateMetadataRequest:
+    """Request body for data/recordingSession/updateMetadata.
+
+    `parameters` are sent as top-level JSON keys alongside session_id.
+    """
+    session_id: str
+    parameters: Optional[Dict[str, Any]] = None
+
+    def to_json(self) -> Dict[str, Any]:
+        body = dict(self.parameters or {})
+        body['session_id'] = self.session_id
+        return body
+
+
+@dataclass
+class RecordingSessionUploadFileRequest:
+    """One file entry in a data/recordingSession/uploadUrl request"""
+    file_name: str
+    part_count: int
+
+    def to_json(self) -> Dict[str, Any]:
+        return {'fileName': self.file_name, 'partCount': self.part_count}
+
+
+@dataclass
+class RecordingSessionUploadUrlRequest:
+    """Request body for data/recordingSession/uploadUrl"""
+    session_id: str
+    input_name: str
+    files: list  # List[RecordingSessionUploadFileRequest]
 
     def to_json(self) -> Dict[str, Any]:
         return {
-            'uploadId': self.upload_id,
+            'sessionId': self.session_id,
+            'inputName': self.input_name,
+            'files': [f.to_json() if hasattr(f, 'to_json') else f for f in self.files],
+        }
+
+
+@dataclass
+class RecordingSessionUploadFileResponse:
+    """One file in a data/recordingSession/uploadUrl response, with presigned part URLs"""
+    file_name: str
+    object_key: str
+    upload_id: str
+    parts: list  # List[PresignedUrlPart]
+
+    @classmethod
+    def from_json(cls, data: Dict[str, Any]) -> 'RecordingSessionUploadFileResponse':
+        parts_list = data.get('parts', []) or []
+        parts = [PresignedUrlPart.from_json(p) for p in parts_list]
+        parts.sort(key=lambda p: p.part_number)
+        return cls(
+            file_name=data.get('fileName', ''),
+            object_key=data.get('objectKey', ''),
+            upload_id=data.get('uploadId', ''),
+            parts=parts,
+        )
+
+    def to_json(self) -> Dict[str, Any]:
+        return {
+            'fileName': self.file_name,
             'objectKey': self.object_key,
+            'uploadId': self.upload_id,
             'parts': [p.to_json() if hasattr(p, 'to_json') else p for p in self.parts],
         }
 
 
 @dataclass
-class DownloadRecordingRequest:
-    """Request for download recording API"""
-    filters: Optional[Dict[str, Any]] = None
-    page: Optional[int] = None
-    size: Optional[int] = None
+class RecordingSessionUploadUrlResponse:
+    """Response from data/recordingSession/uploadUrl"""
+    session_id: str
+    files: list  # List[RecordingSessionUploadFileResponse]
+    expires_in_minutes: int
+
+    @classmethod
+    def from_json(cls, data: Dict[str, Any]) -> 'RecordingSessionUploadUrlResponse':
+        files_list = data.get('files', []) or []
+        return cls(
+            session_id=data.get('sessionId', ''),
+            files=[RecordingSessionUploadFileResponse.from_json(f) for f in files_list],
+            expires_in_minutes=int(data.get('expiresInMinutes') or 0),
+        )
 
     def to_json(self) -> Dict[str, Any]:
         return {
-            'filters': self.filters or {},
-            'page': self.page,
-            'size': self.size,
+            'sessionId': self.session_id,
+            'files': [f.to_json() if hasattr(f, 'to_json') else f for f in self.files],
+            'expiresInMinutes': self.expires_in_minutes,
         }
 
 
 @dataclass
-class DownloadRecordingResponse:
-    """Paginated response from download recording API"""
-    content: list
-    page: int
-    size: int
-    total_elements: int
-    total_pages: int
+class RecordingSessionCompleteFileRequest:
+    """One file in a data/recordingSession/completeUpload request"""
+    object_key: str
+    upload_id: str
+    parts: list  # List[UploadedPart]
+
+    def to_json(self) -> Dict[str, Any]:
+        return {
+            'objectKey': self.object_key,
+            'uploadId': self.upload_id,
+            'parts': [p.to_json() if hasattr(p, 'to_json') else p for p in self.parts],
+        }
+
+
+@dataclass
+class RecordingSessionCompleteUploadRequest:
+    """Request body for data/recordingSession/completeUpload"""
+    session_id: str
+    name: str
+    files: list  # List[RecordingSessionCompleteFileRequest]
+
+    def to_json(self) -> Dict[str, Any]:
+        return {
+            'sessionId': self.session_id,
+            'name': self.name,
+            'files': [f.to_json() if hasattr(f, 'to_json') else f for f in self.files],
+        }
+
+
+@dataclass
+class RecordingSessionAbortFileRequest:
+    """One file in a data/recordingSession/abortUpload request"""
+    object_key: str
+    upload_id: str
+
+    def to_json(self) -> Dict[str, Any]:
+        return {
+            'objectKey': self.object_key,
+            'uploadId': self.upload_id,
+        }
+
+
+@dataclass
+class RecordingSessionAbortUploadRequest:
+    """Request body for data/recordingSession/abortUpload"""
+    session_id: str
+    name: str
+    files: list  # List[RecordingSessionAbortFileRequest]
+
+    def to_json(self) -> Dict[str, Any]:
+        return {
+            'sessionId': self.session_id,
+            'name': self.name,
+            'files': [f.to_json() if hasattr(f, 'to_json') else f for f in self.files],
+        }
+
+
+@dataclass
+class RecordingSessionUploadStatusResponse:
+    """Response from data/recordingSession/completeUpload and abortUpload"""
+    session_id: str
+    status: str
 
     @classmethod
-    def from_json(cls, data: Dict[str, Any]) -> 'DownloadRecordingResponse':
-        content_list = data.get('content', []) or []
+    def from_json(cls, data: Dict[str, Any]) -> 'RecordingSessionUploadStatusResponse':
         return cls(
-            content=content_list,
-            page=data.get('page', 0),
-            size=data.get('size', 10),
-            total_elements=data.get('totalElements', 0),
-            total_pages=data.get('totalPages', 0),
+            session_id=data.get('sessionId', '') or '',
+            status=data.get('status', '') or '',
         )
 
 

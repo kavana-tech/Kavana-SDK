@@ -46,6 +46,7 @@ def _do_login(state: AppState, on_change: Optional[Callable[[bool], None]]) -> N
         tier = await loop.run_in_executor(None, auth.sign_in_email, email, password)
 
         def _on_success() -> None:
+            state.signed_in = True
             _set_auth_status(state, f"Signed in as {email} (tier {tier})")
             if state.auth_password_var is not None:
                 state.auth_password_var.set("")
@@ -66,6 +67,7 @@ def _do_logout(state: AppState, on_change: Optional[Callable[[bool], None]]) -> 
     from mudra_sdk import auth
 
     auth.logout()
+    state.signed_in = False
     _set_auth_status(state, "Not signed in")
     if on_change is not None:
         on_change(False)
