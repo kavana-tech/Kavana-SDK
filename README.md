@@ -15,8 +15,14 @@ five sensor streams, SD-card recording, firmware update, and account sign-in/lic
 
 ## Quick start
 
-There's no PyPI package — clone this repo and use it in place. Python **3.10+**;
+Install straight from this repository (there's no PyPI package). Python **3.10+**;
 `git` must be on `PATH` (the `bleak` dependency installs from a git URL).
+
+```bash
+pip install "mudra_sdk @ git+https://github.com/kavana-tech/Kavana-SDK.git@main"   # or a commit / a release tag after 0.5.1
+```
+
+Or clone it and run the reference apps in place:
 
 ```bash
 pip install -r examples/requirements.txt   # SDK deps + the example apps' (matplotlib, pylsl)
@@ -43,7 +49,7 @@ see the [key enums quick reference](docs/SDK_USAGE.md#5-quick-reference--key-enu
 
 <!-- firmware-versions:sentence -->
 
-This SDK version (**0.5.1**) supports Mudra Pro firmware **2.0.2.6** and Mudra Ultimate firmware **1.0.3.9**.
+This SDK version (**0.6.0**) supports Mudra Pro firmware **2.0.2.6** and Mudra Ultimate firmware **1.0.3.9**.
 
 <!-- /firmware-versions -->
 
@@ -64,6 +70,12 @@ itself on every connect. See [`AGENTS.md`](AGENTS.md) Rule 0 and
 
 SD-card recording (**`PRO`** tier, BLE only) — see
 [docs/SENSORS.md §5](docs/SENSORS.md#5-sd-card-recording-ble-only) for usage.
+
+Uploading a recording session to the cloud (a connected device's JSON
+recording, or local files plus name/info input metadata) — see
+[docs/SENSORS.md §6](docs/SENSORS.md#6-upload-a-recording-session). Sign in
+first. In the connect app this is under PC Recording on each device window's
+Recording tab.
 
 ## Lab Streaming Layer
 

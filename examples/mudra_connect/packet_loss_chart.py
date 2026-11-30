@@ -1,4 +1,4 @@
-"""Lost-packet percentage chart — one line per sensor, for the packet-loss panel."""
+"""Lost-packet percentage chart — one line per sensor, for the Sensor Test tab."""
 
 from __future__ import annotations
 

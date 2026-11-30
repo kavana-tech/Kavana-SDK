@@ -39,20 +39,26 @@ from .data import (
     MouseConfiguration,
     KeyboardConfiguration,
     AdvancedGesturesStatus,
-    UploadVideoRequest,
-    VideoUploadResponse,
     PresignedUrlPart,
     UploadedPart,
-    CompleteVideoRecordingRequest,
-    DownloadRecordingRequest,
-    DownloadRecordingResponse,
+    RecordingSessionStartResponse,
+    RecordingSessionUpdateMetadataRequest,
+    RecordingSessionUploadFileRequest,
+    RecordingSessionUploadUrlRequest,
+    RecordingSessionUploadFileResponse,
+    RecordingSessionUploadUrlResponse,
+    RecordingSessionCompleteFileRequest,
+    RecordingSessionCompleteUploadRequest,
+    RecordingSessionAbortFileRequest,
+    RecordingSessionAbortUploadRequest,
+    RecordingSessionUploadStatusResponse,
 )
 
-from .mudra_server_client import MudraServerClient
+from .mudra_server import MudraServer
 
 __all__ = [
     # Main Client
-    'MudraServerClient',
+    'MudraServer',
     # API Configuration
     'ResponseCode',
     # Auth Storage
@@ -91,12 +97,18 @@ __all__ = [
     'TokenResponse',
     'RecorderData',
     'FirmwareVersionData',
-    # Video upload/recording
-    'UploadVideoRequest',
-    'VideoUploadResponse',
+    # Recording session
     'PresignedUrlPart',
     'UploadedPart',
-    'CompleteVideoRecordingRequest',
-    'DownloadRecordingRequest',
-    'DownloadRecordingResponse',
+    'RecordingSessionStartResponse',
+    'RecordingSessionUpdateMetadataRequest',
+    'RecordingSessionUploadFileRequest',
+    'RecordingSessionUploadUrlRequest',
+    'RecordingSessionUploadFileResponse',
+    'RecordingSessionUploadUrlResponse',
+    'RecordingSessionCompleteFileRequest',
+    'RecordingSessionCompleteUploadRequest',
+    'RecordingSessionAbortFileRequest',
+    'RecordingSessionAbortUploadRequest',
+    'RecordingSessionUploadStatusResponse',
 ]

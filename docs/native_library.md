@@ -27,8 +27,9 @@ sensor data and tracking packet loss, the library also holds the per-model
 command tables (the BLE command bytes and USB-CDC command tokens), and backs
 the PC-side recording and `get_json_recording()`.
 
-Without it, only the cloud side works: `mudra_sdk.auth` sign-in and the
-cloud client.
+Without it, only the cloud side works: `mudra_sdk.auth` sign-in and
+`MudraServer` calls such as uploading files already on disk
+([SENSORS.md §6](SENSORS.md#6-upload-a-recording-session)).
 
 ## CI builds and commits the binaries
 

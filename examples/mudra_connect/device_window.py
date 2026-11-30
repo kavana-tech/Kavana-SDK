@@ -1,7 +1,7 @@
 """One window per connected device.
 
 Every connected device gets its own ``tk.Toplevel`` holding the full set of
-per-device tabs (Explorer, Recording, Ping, Packet Loss, Advanced, Firmware
+per-device tabs (Explorer, Recording, Sensor Test, Ping, Advanced, Firmware
 Update), its FW / Battery / License indicators and its own status bar — all
 backed by one :class:`DeviceState`, so each window only ever talks to its own
 device. The main window (app.py) keeps scanning, sign-in and the device list.
@@ -22,11 +22,11 @@ from mudra_sdk.logging_config import get_logger
 
 from .anim import set_text
 from .charts import CHART_REFRESH_MS
-from .panels import packet_loss
+from .panels import packet_loss, sensor_test
 from .panels.command import build_command_ui
 from .panels.dfu import build_dfu_ui
-from .panels.packet_loss import build_packet_loss_ui
 from .panels.ping import build_ping_ui
+from .panels.sensor_test import build_sensor_test_ui
 from .recording_tab import build_recording_tab
 from .sensors import build_streams_panel
 from .state import AppState, DeviceState
@@ -114,6 +114,8 @@ def close_device_window(app: AppState, device: MudraDevice) -> None:
     if state is None:
         return
     _stop_ping(state)
+    if state.ts_charts is not None:
+        state.ts_charts.stop_recording()
     if _window_alive(state):
         state.window.destroy()
 
@@ -190,21 +192,21 @@ def _build_window(window: tk.Toplevel, state: DeviceState) -> None:
 
     explorer_tab = tk.Frame(notebook, bg=BG_PANEL)
     recording_tab = tk.Frame(notebook, bg=BG_PANEL)
+    sensor_test_tab = tk.Frame(notebook, bg=BG_PANEL)
     ping_tab = tk.Frame(notebook, bg=BG_PANEL)
-    packet_loss_tab = tk.Frame(notebook, bg=BG_PANEL)
     advanced_tab = tk.Frame(notebook, bg=BG_PANEL)
     dfu_tab = tk.Frame(notebook, bg=BG_PANEL)
     notebook.add(explorer_tab, text="Explorer")
     notebook.add(recording_tab, text="Recording")
+    notebook.add(sensor_test_tab, text="Sensor Test")
     notebook.add(ping_tab, text="Ping")
-    notebook.add(packet_loss_tab, text="Packet Loss")
     notebook.add(advanced_tab, text="Advanced")
     notebook.add(dfu_tab, text="Firmware Update")
 
     build_streams_panel(explorer_tab, state)
     build_recording_tab(recording_tab, state)
+    build_sensor_test_ui(sensor_test_tab, state)
     build_ping_ui(ping_tab, state)
-    build_packet_loss_ui(packet_loss_tab, state)
 
     advanced_wrap = tk.Frame(advanced_tab, bg=BG_PANEL, padx=px(8), pady=px(8))
     advanced_wrap.pack(fill=tk.BOTH, expand=True)
@@ -223,6 +225,7 @@ def _schedule_chart_refresh(state: DeviceState) -> None:
     if state.ping_chart is not None:
         state.ping_chart.drain_and_redraw()
     packet_loss.tick(state)
+    sensor_test.tick(state)
     if state.packet_loss_chart is not None:
         current = dict(state.packet_loss_pct_by_sensor)
         # The chart's dashed reference line sits at this same current
