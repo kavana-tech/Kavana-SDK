@@ -1,0 +1,549 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="./">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="FAQ" href="faq.html"><link rel="prev" title="Native library" href="native_library.html">
+        <link rel="prefetch" href="_static/brand-logo-dark.png" as="image">
+        <link rel="prefetch" href="_static/brand-logo-light.png" as="image">
+
+    <link rel="shortcut icon" href="_static/brand-favicon.png"><!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>Troubleshooting - Kavana SDK 0.6.0</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="_static/tokens.css?v=d064c7e3" />
+    <link rel="stylesheet" type="text/css" href="_static/collapsible.css?v=9ff2bea0" />
+    <link rel="stylesheet" type="text/css" href="_static/examples.css?v=5bd11adc" />
+    <link rel="stylesheet" type="text/css" href="_static/led.css?v=91a52dbe" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  --color-brand-primary: #0d7d6e;
+  --color-brand-content: #0d7d6e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-brand-primary: #5fd6cb;
+  --color-brand-content: #5fd6cb;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-brand-primary: #5fd6cb;
+  --color-brand-content: #5fd6cb;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="index.html"><div class="brand">Kavana SDK 0.6.0</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo only-light" src="_static/brand-logo-dark.png" alt="Light Logo"/>
+    <img class="sidebar-logo only-dark" src="_static/brand-logo-light.png" alt="Dark Logo"/>
+  </div>
+  
+  
+</a><form class="sidebar-search-container" method="get" action="search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">What's new</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="release_notes/index.html">Release notes</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="release_notes/history.html">History</a><input aria-label="Toggle navigation of History" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.6.0.html">Kavana SDK 0.6.0</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.5.1.html">Kavana SDK 0.5.1</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.5.0.html">Kavana SDK 0.5.0</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.4.8.html">Kavana SDK 0.4.8</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.4.6.html">Kavana SDK 0.4.6</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.4.5.html">Kavana SDK 0.4.5</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.4.4.html">Kavana SDK 0.4.4</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="getting_started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="supported_devices.html">Supported devices</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="SDK_USAGE.html">Mudra SDK — Usage Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CONNECTION.html">Mudra SDK — Connection Guide (Scan, BLE, CDC)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="SENSORS.html">Mudra SDK — Sensors Guide (Enable / Disable / Status / Config)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CALLBACKS.html">Mudra SDK — Callbacks Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="LSL.html">Mudra SDK — Lab Streaming Layer (LSL) Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="AUTH.html">Mudra SDK — Account Sign-In &amp; Licensing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="examples.html">Examples</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api_reference.html">API reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="data_format.html">Data format</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Under the hood</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="native_library.html">Native library</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Troubleshooting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">FAQ</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="_sources/troubleshooting.md.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="troubleshooting">
+<h1>Troubleshooting<a class="headerlink" href="#troubleshooting" title="Link to this heading">¶</a></h1>
+<p>Common problems when integrating against the SDK, and how to resolve them.
+If something here doesn’t cover your case, <a class="reference internal" href="SDK_USAGE.html"><span class="std std-doc">SDK_USAGE.md</span></a> and
+the guide pages it links to explain the design in more depth.</p>
+<section id="nothing-happens-after-calling-a-get-set-method">
+<span id="nothing-happens-after-calling-a-get_set_-method"></span><h2>Nothing happens after calling a <code class="docutils literal notranslate"><span class="pre">get_*</span></code>/<code class="docutils literal notranslate"><span class="pre">set_*</span></code> method<a class="headerlink" href="#nothing-happens-after-calling-a-get-set-method" title="Link to this heading">¶</a></h2>
+<p>Almost everything in this SDK is <strong>fire-and-forget</strong> — the reply comes back
+asynchronously through a registered callback, not the coroutine’s return
+value. Register the callback <em>before</em> triggering the request if you need to
+be sure not to miss it. See <a class="reference internal" href="SENSORS.html#sensor-pitfalls"><span class="std std-ref">SENSORS.md §7</span></a> and
+<a class="reference internal" href="CALLBACKS.html"><span class="std std-doc">CALLBACKS.md</span></a>.</p>
+</section>
+<section id="sensor-data-never-arrives">
+<h2>Sensor data never arrives<a class="headerlink" href="#sensor-data-never-arrives" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong>You didn’t register a streaming callback.</strong> Setting
+<code class="docutils literal notranslate"><span class="pre">set_on_emg_ready</span></code>/<code class="docutils literal notranslate"><span class="pre">set_on_imu_h_ready</span></code>/<code class="docutils literal notranslate"><span class="pre">set_on_imu_f_ready</span></code>/<code class="docutils literal notranslate"><span class="pre">set_on_ppg_h_ready</span></code>/<code class="docutils literal notranslate"><span class="pre">set_on_ppg_f_ready</span></code>
+to a non-<code class="docutils literal notranslate"><span class="pre">None</span></code> function <em>is</em> the enable action — there’s no separate
+“power on” call. See <a class="reference internal" href="SENSORS.html#enable-disable-a-sensor-s-data-stream"><span class="std std-ref">SENSORS.md §1</span></a>.</p></li>
+<li><p><strong>The connection actually failed.</strong> <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">device.connect()</span></code> never raises
+— a failure is reported through <code class="docutils literal notranslate"><span class="pre">on_mudra_device_connection_failed</span></code>. Check
+<code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">Mudra().is_connected(device)</span></code> after <code class="docutils literal notranslate"><span class="pre">connect()</span></code> returns before
+enabling sensors.</p></li>
+<li><p><strong>You enabled sensors from <code class="docutils literal notranslate"><span class="pre">on_mudra_device_connected</span></code>.</strong> That callback
+fires as soon as the link opens, <em>before</em> the SDK finishes its connect
+sequence (BLE: notifications subscribed; CDC: initial status queries and
+<code class="docutils literal notranslate"><span class="pre">START</span></code>). Enable sensors after <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">device.connect()</span></code> has returned
+instead. On CDC you never send <code class="docutils literal notranslate"><span class="pre">START</span></code> yourself — the SDK sends it inside
+<code class="docutils literal notranslate"><span class="pre">connect()</span></code>. See <a class="reference internal" href="SDK_USAGE.html#minimal-end-to-end-example"><span class="std std-ref">SDK_USAGE.md §4</span></a>.</p></li>
+<li><p><strong>You reconnected the same <code class="docutils literal notranslate"><span class="pre">MudraDevice</span></code> object.</strong> Disconnecting (expected
+or not) clears every streaming/status/storage/error/ping callback — you
+must re-register them after reconnecting. See
+<a class="reference internal" href="CALLBACKS.html#callbacks-don-t-survive-a-disconnect"><span class="std std-ref">CALLBACKS.md §3</span></a>.</p></li>
+</ul>
+</section>
+<section id="config-change-odr-resolution-range-seems-to-do-nothing-or-corrupts-the-stream">
+<span id="config-change-odrresolutionrange-seems-to-do-nothing-or-corrupts-the-stream"></span><h2>Config change (ODR/resolution/range) seems to do nothing, or corrupts the stream<a class="headerlink" href="#config-change-odr-resolution-range-seems-to-do-nothing-or-corrupts-the-stream" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">set_*_odr</span></code>/<code class="docutils literal notranslate"><span class="pre">set_*_res</span></code>/range calls don’t stop the sensor for you — the
+firmware doesn’t either. Disable the sensor
+(<code class="docutils literal notranslate"><span class="pre">set_on_&lt;sensor&gt;_ready(None)</span></code>), change config, then re-enable it if it was
+running. Over USB-CDC the firmware may reject a config change on a running
+sensor outright — it arrives on the command-error callback as
+<code class="docutils literal notranslate"><span class="pre">BtCmdStatus.ERR_BUSY</span></code>. See <a class="reference internal" href="SENSORS.html#configure-a-sensor-odr-resolution-ranges-etc"><span class="std std-ref">SENSORS.md §3</span></a>.</p>
+</section>
+<section id="streaming-works-but-at-a-lower-tier-than-expected">
+<h2>Streaming works, but at a lower tier than expected<a class="headerlink" href="#streaming-works-but-at-a-lower-tier-than-expected" title="Link to this heading">¶</a></h2>
+<p>Connecting to a device <strong>never requires an account</strong> — a signed-out app
+still streams fine, at whatever tier the device already holds (usually
+<code class="docutils literal notranslate"><span class="pre">FREE</span></code>). Nothing raises if you skip sign-in, so this fails silently:</p>
+<ul class="simple">
+<li><p>Call <code class="docutils literal notranslate"><span class="pre">auth.sign_in_email(...)</span></code> <strong>before</strong> connecting. While signed in,
+the SDK provisions the license tier (and user_id) itself on every connect,
+and <code class="docutils literal notranslate"><span class="pre">LicenseManager</span></code> renews the license before it expires — renewal also
+needs the sign-in, so it stops once you’re signed out.</p></li>
+<li><p>If you sign in after the device is already connected, call
+<code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">auth.provision_device(device)</span></code> (and <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">auth.provision_user_id(device)</span></code>)
+yourself, or reconnect. Both are no-ops while signed out.</p></li>
+<li><p>The sign-in itself is per process: after a restart, call
+<code class="docutils literal notranslate"><span class="pre">sign_in_email(...)</span></code> again before provisioning does anything.</p></li>
+<li><p>Read the device’s actual tier back via
+<code class="docutils literal notranslate"><span class="pre">set_on_license_device_info_received</span></code> rather than assuming sign-in success
+implies the device got provisioned — the two are asynchronous and
+independent.</p></li>
+</ul>
+<p>See <a class="reference internal" href="AUTH.html"><span class="std std-doc">AUTH.md</span></a> for the full checklist.</p>
+</section>
+<section id="sd-recording-rejected-with-err-license-or-err-state">
+<span id="sd-recording-rejected-with-err_license-or-err_state"></span><h2>SD recording rejected with <code class="docutils literal notranslate"><span class="pre">ERR_LICENSE</span></code> or <code class="docutils literal notranslate"><span class="pre">ERR_STATE</span></code><a class="headerlink" href="#sd-recording-rejected-with-err-license-or-err-state" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">ERR_LICENSE</span></code></strong> — SD-card recording requires the device’s <strong><code class="docutils literal notranslate"><span class="pre">PRO</span></code></strong> tier;
+<code class="docutils literal notranslate"><span class="pre">FREE</span></code>/<code class="docutils literal notranslate"><span class="pre">PLUS</span></code> are rejected without touching any sensor. See
+<a class="reference internal" href="supported_devices.html#license-tiers"><span class="std std-ref">supported_devices.md</span></a>.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">ERR_STATE</span></code></strong> — <code class="docutils literal notranslate"><span class="pre">set_user_id(...)</span></code> was never sent. This is normally
+automatic (sent right after connecting, if signed in — see
+<a class="reference internal" href="AUTH.html#user-id-provisioning-sd-card-recording"><span class="std std-ref">AUTH.md</span></a>); this fires if
+the device connected while signed out. Sign in and reconnect, or call
+<code class="docutils literal notranslate"><span class="pre">set_user_id(...)</span></code> yourself. See
+<a class="reference internal" href="SENSORS.html#sd-card-recording-ble-only"><span class="std std-ref">SENSORS.md §5</span></a>.</p></li>
+<li><p><strong>On CDC</strong> — every SD/storage call reports <code class="docutils literal notranslate"><span class="pre">BtCmdStatus.ERR_UNKNOWN</span></code>
+immediately; there is no SD storage protocol over CDC at all, by design.</p></li>
+</ul>
+</section>
+<section id="recording-upload-fails">
+<h2>Recording upload fails<a class="headerlink" href="#recording-upload-fails" title="Link to this heading">¶</a></h2>
+<p>Cloud upload (<a class="reference internal" href="SENSORS.html#upload-a-recording-session"><span class="std std-ref">SENSORS.md §6</span></a>) is
+separate from SD recording above. Sign in before <strong>Start Server Session</strong>.</p>
+<ul class="simple">
+<li><p><strong>Not signed in</strong> — with no stored access token, <code class="docutils literal notranslate"><span class="pre">start_upload</span></code> /
+<code class="docutils literal notranslate"><span class="pre">upload_json_data</span></code> / <code class="docutils literal notranslate"><span class="pre">upload_data</span></code> raise
+<code class="docutils literal notranslate"><span class="pre">requests.HTTPError(&quot;Unauthorized:</span> <span class="pre">No</span> <span class="pre">valid</span> <span class="pre">access</span> <span class="pre">token</span> <span class="pre">available&quot;)</span></code>.
+Sign in first; see <a class="reference internal" href="AUTH.html"><span class="std std-doc">AUTH.md</span></a>. Note the reverse case too: the
+cloud client keeps its tokens in <code class="docutils literal notranslate"><span class="pre">~/.mudra_sdk/auth_storage.json</span></code>, so
+uploads keep working after <code class="docutils literal notranslate"><span class="pre">auth.logout()</span></code> and in a new process. To sign
+out fully, also call <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">mudra_sdk.cloud</span> <span class="pre">import</span> <span class="pre">AuthStorage;</span> <span class="pre">AuthStorage().clear()</span></code>.</p></li>
+<li><p><strong>“No recording JSON yet”</strong> (connect app) / <strong><code class="docutils literal notranslate"><span class="pre">ValueError:</span> <span class="pre">No</span> <span class="pre">recording</span> <span class="pre">JSON</span> <span class="pre">to</span> <span class="pre">upload</span></code></strong> (SDK) — a connected device uploads
+<code class="docutils literal notranslate"><span class="pre">get_json_recording()</span></code>. Start and stop a PC recording first.</p></li>
+<li><p><strong>“Connect a device, or include device.json.”</strong> (connect app, <strong>Upload
+Files…</strong>) — the files need input data: either a <code class="docutils literal notranslate"><span class="pre">device.json</span></code> whose only
+keys are <code class="docutils literal notranslate"><span class="pre">name</span></code> and <code class="docutils literal notranslate"><span class="pre">info</span></code>, selected with them, or the window’s device
+still connected. Pick at least one file besides <code class="docutils literal notranslate"><span class="pre">device.json</span></code>; the app
+doesn’t upload <code class="docutils literal notranslate"><span class="pre">device.json</span></code> itself.
+Called directly, <code class="docutils literal notranslate"><span class="pre">upload_data</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for an empty
+<code class="docutils literal notranslate"><span class="pre">file_paths</span></code> and <code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code> for a missing path.</p></li>
+<li><p><strong>Native library missing</strong> — <code class="docutils literal notranslate"><span class="pre">get_json_recording()</span></code> needs it. Uploading
+files already on disk does not.</p></li>
+</ul>
+</section>
+<section id="the-native-library-won-t-load">
+<span id="the-native-library-wont-load"></span><h2>The native library won’t load<a class="headerlink" href="#the-native-library-won-t-load" title="Link to this heading">¶</a></h2>
+<p>Symptom: a log warning (“Could not load native library: …”) right after
+constructing <code class="docutils literal notranslate"><span class="pre">Mudra()</span></code>. <code class="docutils literal notranslate"><span class="pre">Mudra()</span></code> itself still constructs, but the library
+is <strong>required for any device work</strong>: every <code class="docutils literal notranslate"><span class="pre">MudraDevice</span></code> raises
+<code class="docutils literal notranslate"><span class="pre">RuntimeError(&quot;Native</span> <span class="pre">library</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">loaded&quot;)</span></code> when it’s created (so scans
+find nothing), and command encoding, sensor-data parsing and
+<code class="docutils literal notranslate"><span class="pre">get_json_recording()</span></code> all depend on it. Only cloud calls (<code class="docutils literal notranslate"><span class="pre">mudra_sdk.auth</span></code>,
+<code class="docutils literal notranslate"><span class="pre">MudraServer</span></code> — e.g. uploading files already on disk) work without it.</p>
+<ul class="simple">
+<li><p>Check that a prebuilt binary exists for your platform/arch under
+<code class="docutils literal notranslate"><span class="pre">mudra_sdk/libs/&lt;platform&gt;/&lt;arch&gt;/</span></code>.</p></li>
+<li><p>On Windows, use <strong>64-bit Python</strong> — only <code class="docutils literal notranslate"><span class="pre">windows/x64</span></code> is built and
+supported. See <a class="reference internal" href="supported_devices.html#platform-support-host-side"><span class="std std-ref">supported_devices.md</span></a>
+for the supported list, and <a class="reference internal" href="native_library.html"><span class="std std-doc">native_library.md</span></a> for how
+it’s built.</p></li>
+</ul>
+</section>
+<section id="firmware-update-start-dfu-fails">
+<span id="firmware-update-start_dfu-fails"></span><h2>Firmware update (<code class="docutils literal notranslate"><span class="pre">start_dfu</span></code>) fails<a class="headerlink" href="#firmware-update-start-dfu-fails" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">DfuError</span></code> mid-flow</strong> — its <code class="docutils literal notranslate"><span class="pre">.stage</span></code>/<code class="docutils literal notranslate"><span class="pre">.message</span></code> identify which step
+failed (connect / upload / mark / reset). MCUboot swaps and boots the new
+image on its own after reset; there’s no device-side “update complete”
+push, so reconnect afterward to confirm the new version actually landed.
+<code class="docutils literal notranslate"><span class="pre">DfuError</span></code> is a subclass of <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>, so catch it <strong>first</strong> if you
+handle both.</p></li>
+<li><p><strong>Plain <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> before anything starts</strong> — either <code class="docutils literal notranslate"><span class="pre">device</span></code> has no CDC
+identity (DFU is USB-only, no BLE transport exists on either product yet)
+or the SDK couldn’t find a third USB-CDC SMP port on the device (it needs
+DFU-enabled firmware already running).</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code> / <code class="docutils literal notranslate"><span class="pre">OSError</span></code></strong> — the firmware image path is wrong or
+unreadable.</p></li>
+</ul>
+<p>See <a class="reference internal" href="CONNECTION.html#firmware-update-dfu-usb-only"><span class="std std-ref">CONNECTION.md §6</span></a>.</p>
+</section>
+<section id="lsl-consumers-can-t-see-the-streams">
+<span id="lsl-consumers-cant-see-the-streams"></span><h2>LSL consumers can’t see the streams<a class="headerlink" href="#lsl-consumers-can-t-see-the-streams" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">MudraLslBridge.start()</span></code> returned and <code class="docutils literal notranslate"><span class="pre">bridge.streams</span></code> lists the streams, but
+LabRecorder / <code class="docutils literal notranslate"><span class="pre">pylsl.resolve_streams()</span></code> on another machine shows nothing:</p>
+<ul class="simple">
+<li><p><strong>Firewall / several network interfaces.</strong> <code class="docutils literal notranslate"><span class="pre">liblsl</span></code> finds streams over UDP
+multicast and sends data over TCP — both must be allowed, on the interface
+that actually reaches the other machine. This is by far the most common
+cause and has nothing to do with the bridge. Check on the publishing
+machine first (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-c</span> <span class="pre">&quot;import</span> <span class="pre">pylsl;</span> <span class="pre">print(pylsl.resolve_streams(2.0))&quot;</span></code>).</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">ImportError:</span> <span class="pre">mudra_sdk.lsl</span> <span class="pre">needs</span> <span class="pre">pylsl</span></code></strong> — install the optional
+dependency: <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">pylsl</span></code>. On Linux, also install <code class="docutils literal notranslate"><span class="pre">liblsl</span></code> itself.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">RuntimeError:</span> <span class="pre">none</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">requested</span> <span class="pre">sensors</span> <span class="pre">reported</span> <span class="pre">status</span></code></strong> — no
+sensor answered its status query within <code class="docutils literal notranslate"><span class="pre">status_timeout</span></code> (default 3 s).
+Start the bridge only after <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">device.connect()</span></code> has returned and
+<code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">Mudra().is_connected(device)</span></code> is true (not from
+<code class="docutils literal notranslate"><span class="pre">on_mudra_device_connected</span></code>, which fires before the device is set up), and
+give the first status replies a moment; raise <code class="docutils literal notranslate"><span class="pre">status_timeout</span></code> on a slow
+link (see “Sensor data never arrives” above).</p></li>
+<li><p><strong>A stream went quiet after you registered your own callback</strong> — the
+bridge uses the <code class="docutils literal notranslate"><span class="pre">set_on_*_ready</span></code> slot of every sensor it publishes; read
+the samples back from LSL instead. See <a class="reference internal" href="LSL.html#the-bridge-turns-sensors-on-and-off"><span class="std std-ref">LSL.md §4</span></a>.</p></li>
+<li><p><strong>Streams went quiet after the device reconnected</strong> — a disconnect clears
+the bridge’s callbacks; call <code class="docutils literal notranslate"><span class="pre">bridge.start()</span></code> again. See
+<a class="reference internal" href="LSL.html#changing-configuration-and-reconnecting"><span class="std std-ref">LSL.md §6</span></a>.</p></li>
+</ul>
+</section>
+<section id="bleak-smpclient-import-errors-when-installing">
+<span id="bleaksmpclient-import-errors-when-installing"></span><h2><code class="docutils literal notranslate"><span class="pre">bleak</span></code>/<code class="docutils literal notranslate"><span class="pre">smpclient</span></code> import errors when installing<a class="headerlink" href="#bleak-smpclient-import-errors-when-installing" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">bleak</span></code> is pinned to the <a class="reference external" href="https://github.com/wearable-devices/bleak">wearable-devices fork’s</a>
+<code class="docutils literal notranslate"><span class="pre">develop</span></code> branch, not upstream PyPI <code class="docutils literal notranslate"><span class="pre">bleak</span></code> — make sure you installed from
+<code class="docutils literal notranslate"><span class="pre">mudra_sdk/requirements.txt</span></code> rather than a stray <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">bleak</span></code>. <code class="docutils literal notranslate"><span class="pre">git</span></code>
+must be on your <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, with access to that fork, for the install to succeed.</p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="faq.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">FAQ</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="native_library.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Native library</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, Wearable Devices
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Troubleshooting</a><ul>
+<li><a class="reference internal" href="#nothing-happens-after-calling-a-get-set-method">Nothing happens after calling a <code class="docutils literal notranslate"><span class="pre">get_*</span></code>/<code class="docutils literal notranslate"><span class="pre">set_*</span></code> method</a></li>
+<li><a class="reference internal" href="#sensor-data-never-arrives">Sensor data never arrives</a></li>
+<li><a class="reference internal" href="#config-change-odr-resolution-range-seems-to-do-nothing-or-corrupts-the-stream">Config change (ODR/resolution/range) seems to do nothing, or corrupts the stream</a></li>
+<li><a class="reference internal" href="#streaming-works-but-at-a-lower-tier-than-expected">Streaming works, but at a lower tier than expected</a></li>
+<li><a class="reference internal" href="#sd-recording-rejected-with-err-license-or-err-state">SD recording rejected with <code class="docutils literal notranslate"><span class="pre">ERR_LICENSE</span></code> or <code class="docutils literal notranslate"><span class="pre">ERR_STATE</span></code></a></li>
+<li><a class="reference internal" href="#recording-upload-fails">Recording upload fails</a></li>
+<li><a class="reference internal" href="#the-native-library-won-t-load">The native library won’t load</a></li>
+<li><a class="reference internal" href="#firmware-update-start-dfu-fails">Firmware update (<code class="docutils literal notranslate"><span class="pre">start_dfu</span></code>) fails</a></li>
+<li><a class="reference internal" href="#lsl-consumers-can-t-see-the-streams">LSL consumers can’t see the streams</a></li>
+<li><a class="reference internal" href="#bleak-smpclient-import-errors-when-installing"><code class="docutils literal notranslate"><span class="pre">bleak</span></code>/<code class="docutils literal notranslate"><span class="pre">smpclient</span></code> import errors when installing</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="_static/documentation_options.js?v=8fa8b3e9"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="_static/collapsible.js?v=6ff1e7b4"></script>
+    </body>
+</html>
