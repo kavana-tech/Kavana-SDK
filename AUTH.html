@@ -1,0 +1,541 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="./">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="genindex.html"><link rel="search" title="Search" href="search.html"><link rel="next" title="Examples" href="examples.html"><link rel="prev" title="Mudra SDK — Lab Streaming Layer (LSL) Guide" href="LSL.html">
+        <link rel="prefetch" href="_static/brand-logo-dark.png" as="image">
+        <link rel="prefetch" href="_static/brand-logo-light.png" as="image">
+
+    <link rel="shortcut icon" href="_static/brand-favicon.png"><!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>Mudra SDK — Account Sign-In &amp; Licensing - Kavana SDK 0.7.0</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="_static/tokens.css?v=d064c7e3" />
+    <link rel="stylesheet" type="text/css" href="_static/collapsible.css?v=9ff2bea0" />
+    <link rel="stylesheet" type="text/css" href="_static/examples.css?v=5bd11adc" />
+    <link rel="stylesheet" type="text/css" href="_static/led.css?v=91a52dbe" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  --color-brand-primary: #0d7d6e;
+  --color-brand-content: #0d7d6e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-brand-primary: #5fd6cb;
+  --color-brand-content: #5fd6cb;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-brand-primary: #5fd6cb;
+  --color-brand-content: #5fd6cb;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="index.html"><div class="brand">Kavana SDK 0.7.0</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo only-light" src="_static/brand-logo-dark.png" alt="Light Logo"/>
+    <img class="sidebar-logo only-dark" src="_static/brand-logo-light.png" alt="Dark Logo"/>
+  </div>
+  
+  
+</a><form class="sidebar-search-container" method="get" action="search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">What's new</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="release_notes/index.html">Release notes</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="release_notes/history.html">History</a><input aria-label="Toggle navigation of History" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.7.0.html">Kavana SDK 0.7.0</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.6.0.html">Kavana SDK 0.6.0</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.5.1.html">Kavana SDK 0.5.1</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.5.0.html">Kavana SDK 0.5.0</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.4.8.html">Kavana SDK 0.4.8</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.4.6.html">Kavana SDK 0.4.6</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.4.5.html">Kavana SDK 0.4.5</a></li>
+<li class="toctree-l2"><a class="reference internal" href="release_notes/0.4.4.html">Kavana SDK 0.4.4</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="getting_started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="supported_devices.html">Supported devices</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="SDK_USAGE.html">Mudra SDK — Usage Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CONNECTION.html">Mudra SDK — Connection Guide (Scan, BLE, CDC)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="SENSORS.html">Mudra SDK — Sensors Guide (Enable / Disable / Status / Config)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="CALLBACKS.html">Mudra SDK — Callbacks Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="LSL.html">Mudra SDK — Lab Streaming Layer (LSL) Guide</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Mudra SDK — Account Sign-In &amp; Licensing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="examples.html">Examples</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api_reference.html">API reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="data_format.html">Data format</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Under the hood</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="native_library.html">Native library</a></li>
+<li class="toctree-l1"><a class="reference internal" href="troubleshooting.html">Troubleshooting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">FAQ</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="_sources/AUTH.md.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="mudra-sdk-account-sign-in-licensing">
+<span id="mudra-sdk--account-sign-in--licensing"></span><h1>Mudra SDK — Account Sign-In &amp; Licensing<a class="headerlink" href="#mudra-sdk-account-sign-in-licensing" title="Link to this heading">¶</a></h1>
+<p><strong>If you are building an app on top of this SDK, read this page before you
+skip sign-in as “optional polish.”</strong> Connecting to a device never requires
+an account — a signed-out app still connects and streams fine. But every
+device enforces a capability tier (<code class="docutils literal notranslate"><span class="pre">FREE</span></code>/<code class="docutils literal notranslate"><span class="pre">PLUS</span></code>/<code class="docutils literal notranslate"><span class="pre">PRO</span></code>) via a signed license
+token, and higher-tier features stay locked unless <em>something</em> provisions
+that token onto the device — for example, on a Mudra Pro the highest EMG
+ODR allowed is 200 SPS on <code class="docutils literal notranslate"><span class="pre">FREE</span></code>, 800 on <code class="docutils literal notranslate"><span class="pre">PLUS</span></code> and 6400 on <code class="docutils literal notranslate"><span class="pre">PRO</span></code> (a higher
+<code class="docutils literal notranslate"><span class="pre">set_emg_odr</span></code> is rejected with <code class="docutils literal notranslate"><span class="pre">ERR_LICENSE</span></code>), and SD-card recording needs
+<code class="docutils literal notranslate"><span class="pre">PRO</span></code>. If your app
+never calls into <code class="docutils literal notranslate"><span class="pre">mudra_sdk.auth</span></code>, your users are silently capped at
+whatever tier their device already happens to hold — usually <code class="docutils literal notranslate"><span class="pre">FREE</span></code> — even
+if their account is entitled to more. A real app needs a sign-in flow; a
+one-off script usually doesn’t.</p>
+<section id="two-independent-pieces">
+<h2>Two independent pieces<a class="headerlink" href="#two-independent-pieces" title="Link to this heading">¶</a></h2>
+<p>The SDK splits this into two orthogonal halves — you can use either without
+the other:</p>
+<ol class="arabic simple">
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">mudra_sdk.auth</span></code></strong> — account sign-in against the Mudra cloud, and
+pushing a tier-appropriate license token down to a connected device.</p></li>
+<li><p><strong>Device-level license query/apply</strong> (<code class="docutils literal notranslate"><span class="pre">MudraDevice</span></code> methods) — reads or
+sets whatever token is <em>already</em> on the device, with no account
+involved.</p></li>
+</ol>
+<section id="account-sign-in-mudra-sdk-auth">
+<span id="1-account-sign-in-mudra_sdkauth"></span><h3>1. Account sign-in (<code class="docutils literal notranslate"><span class="pre">mudra_sdk.auth</span></code>)<a class="headerlink" href="#account-sign-in-mudra-sdk-auth" title="Link to this heading">¶</a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">asyncio</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">mudra_sdk</span><span class="w"> </span><span class="kn">import</span> <span class="n">auth</span>
+
+<span class="c1"># Sign in BEFORE connecting. sign_in_email is blocking HTTP, so run it off the loop.</span>
+<span class="n">tier</span> <span class="o">=</span> <span class="k">await</span> <span class="n">asyncio</span><span class="o">.</span><span class="n">to_thread</span><span class="p">(</span><span class="n">auth</span><span class="o">.</span><span class="n">sign_in_email</span><span class="p">,</span> <span class="s2">"user@example.com"</span><span class="p">,</span> <span class="s2">"password"</span><span class="p">)</span>  <span class="c1"># "FREE"/"PLUS"/"PRO"</span>
+
+<span class="k">await</span> <span class="n">device</span><span class="o">.</span><span class="n">connect</span><span class="p">()</span>   <span class="c1"># signed in -&gt; the SDK provisions license + user_id itself</span>
+
+<span class="c1"># Only if you signed in AFTER the device was already connected:</span>
+<span class="k">await</span> <span class="n">auth</span><span class="o">.</span><span class="n">provision_device</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>    <span class="c1"># fetches a token from the server, sends it</span>
+<span class="k">await</span> <span class="n">auth</span><span class="o">.</span><span class="n">provision_user_id</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+
+<span class="n">auth</span><span class="o">.</span><span class="n">logout</span><span class="p">()</span>   <span class="c1"># forgets the in-memory tier/user ref; stored cloud tokens stay (see below)</span>
+</pre></div>
+</div>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">sign_in_email</span></code> is a synchronous, blocking HTTP call — from async code,
+run it via <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">asyncio.to_thread(...)</span></code> so it doesn’t stall the event
+loop. It raises <code class="docutils literal notranslate"><span class="pre">requests.HTTPError</span></code> on failure (bad credentials, no
+connectivity, unactivated account); a <code class="docutils literal notranslate"><span class="pre">try</span></code>/<code class="docutils literal notranslate"><span class="pre">except</span></code> around it is how you
+surface a sign-in error to a user.</p></li>
+<li><p><strong>Provisioning is automatic.</strong> If you’re signed in when a device
+connects, the SDK itself runs <code class="docutils literal notranslate"><span class="pre">auth.provision_device(device)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">auth.provision_user_id(device)</span></code> on every connect, and <code class="docutils literal notranslate"><span class="pre">LicenseManager</span></code>
+(below) renews the license before it expires. So sign in <em>before</em>
+connecting. Call those two yourself only if you signed in after the device
+was already connected (or reconnect it instead). Both are no-ops when
+signed out, so calling them is always safe.</p></li>
+<li><p><strong>What’s kept where.</strong> The signed-in tier and user ref live in memory
+only, per process — after a restart, the SDK provisions nothing until you
+call <code class="docutils literal notranslate"><span class="pre">sign_in_email</span></code> again. But the cloud client stores the access token,
+refresh token and email on disk in <code class="docutils literal notranslate"><span class="pre">~/.mudra_sdk/auth_storage.json</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">auth.logout()</span></code> doesn’t clear that file — so <code class="docutils literal notranslate"><span class="pre">MudraServer</span></code> calls (e.g.
+recording upload) keep working after logout and in a new process. For a
+full sign-out, also clear the stored tokens:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">mudra_sdk.cloud</span><span class="w"> </span><span class="kn">import</span> <span class="n">AuthStorage</span>
+<span class="n">auth</span><span class="o">.</span><span class="n">logout</span><span class="p">()</span>
+<span class="n">AuthStorage</span><span class="p">()</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+</pre></div>
+</div>
+</li>
+<li><p>Reference implementation: the example app’s sign-in bar is a thin Tkinter
+wrapper over <code class="docutils literal notranslate"><span class="pre">sign_in_email</span></code>/<code class="docutils literal notranslate"><span class="pre">logout</span></code> —
+<a class="reference download internal" download="" href="_downloads/44e709b64c5b40dc834376b5c8209835/auth.py"><span class="xref download myst"><code class="docutils literal notranslate"><span class="pre">examples/mudra_connect/panels/auth.py</span></code></span></a>.</p></li>
+</ul>
+</section>
+<section id="device-level-license-query-apply">
+<span id="2-device-level-license-queryapply"></span><h3>2. Device-level license query/apply<a class="headerlink" href="#device-level-license-query-apply" title="Link to this heading">¶</a></h3>
+<p>Independent of any account, you can always ask a connected device what
+license it’s currently carrying, or set one directly:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">await</span> <span class="n">device</span><span class="o">.</span><span class="n">set_on_license_device_info_received</span><span class="p">(</span>
+    <span class="k">lambda</span> <span class="n">info</span><span class="p">:</span> <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"tier=</span><span class="si">{</span><span class="n">info</span><span class="o">.</span><span class="n">tier</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> valid=</span><span class="si">{</span><span class="n">info</span><span class="o">.</span><span class="n">valid</span><span class="si">}</span><span class="s2"> serial=</span><span class="si">{</span><span class="n">info</span><span class="o">.</span><span class="n">serial</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="p">)</span>
+<span class="k">await</span> <span class="n">device</span><span class="o">.</span><span class="n">get_device_info</span><span class="p">()</span>   <span class="c1"># -&gt; LicenseDeviceInfo via the callback above (BLE + CDC)</span>
+
+<span class="k">await</span> <span class="n">device</span><span class="o">.</span><span class="n">apply_license</span><span class="p">(</span><span class="s2">"&lt;token as hex&gt;"</span><span class="p">)</span>   <span class="c1"># set directly, bypassing auth.py</span>
+<span class="k">await</span> <span class="n">device</span><span class="o">.</span><span class="n">clear_license</span><span class="p">()</span>                   <span class="c1"># drop to FREE</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">LicenseDeviceInfo</span></code> fields: <code class="docutils literal notranslate"><span class="pre">tier</span></code> (a <code class="docutils literal notranslate"><span class="pre">LicenseTier</span></code> enum — <code class="docutils literal notranslate"><span class="pre">FREE</span></code>/<code class="docutils literal notranslate"><span class="pre">PLUS</span></code>/
+<code class="docutils literal notranslate"><span class="pre">PRO</span></code>; print <code class="docutils literal notranslate"><span class="pre">.name</span></code>), <code class="docutils literal notranslate"><span class="pre">valid</span></code> (bool), <code class="docutils literal notranslate"><span class="pre">now</span></code>/<code class="docutils literal notranslate"><span class="pre">floor</span></code>/<code class="docutils literal notranslate"><span class="pre">expires_at</span></code> (unix
+seconds, anti-rollback bookkeeping), <code class="docutils literal notranslate"><span class="pre">serial</span></code> (str).
+<code class="docutils literal notranslate"><span class="pre">get_device_info()</span></code> / <code class="docutils literal notranslate"><span class="pre">apply_license()</span></code> / <code class="docutils literal notranslate"><span class="pre">clear_license()</span></code> work on both BLE
+and CDC, including decoding the reply into <code class="docutils literal notranslate"><span class="pre">LicenseDeviceInfo</span></code>. The last
+reply is cached in <code class="docutils literal notranslate"><span class="pre">device.get_license_device_info()</span></code>.</p>
+<p>A token is 88 bytes for a 13-character serial, or 90 bytes for a
+15-character one; Mudra Ultimate accepts the 90-byte kind from firmware
+1.0.4 on (and on the 1.1.0 line). <code class="docutils literal notranslate"><span class="pre">serial</span></code> holds whichever length the
+device reports. Over USB, <code class="docutils literal notranslate"><span class="pre">apply_license()</span></code> returns once the device has
+answered (up to 5 s), so a <code class="docutils literal notranslate"><span class="pre">get_device_info()</span></code> right after it reads the new
+tier.</p>
+</section>
+</section>
+<section id="keeping-a-license-alive-licensemanager">
+<h2>Keeping a license alive: <code class="docutils literal notranslate"><span class="pre">LicenseManager</span></code><a class="headerlink" href="#keeping-a-license-alive-licensemanager" title="Link to this heading">¶</a></h2>
+<p>A license token has an expiry window. For a long-running connection,
+<code class="docutils literal notranslate"><span class="pre">MudraDevice</span></code> owns a <a class="reference download internal" download="" href="_downloads/c9e81d2c3a971fb8eedca1f3c9796631/license_manager.py"><span class="xref download myst"><code class="docutils literal notranslate"><span class="pre">LicenseManager</span></code></span></a>
+(one per device, started on connect, stopped on disconnect) that re-queries
+the device’s license every 5 minutes and, once a valid license has less than
+7 minutes left, re-provisions it — so a session that outlives the token
+doesn’t silently drop back to a lower tier mid-use. It runs on its own; you
+don’t need to call anything for it.</p>
+<p>Renewal fetches a fresh token from the server, so it only works <strong>while
+signed in</strong> — signed out, it does nothing. A token you applied manually with
+<code class="docutils literal notranslate"><span class="pre">apply_license()</span></code> isn’t renewed on its own terms: if you’re signed in, the
+renewal replaces it with your account’s token; if not, it simply expires.</p>
+</section>
+<section id="user-id-provisioning-sd-card-recording">
+<span id="user_id-provisioning-sd-card-recording"></span><h2>user_id provisioning (SD-card recording)<a class="headerlink" href="#user-id-provisioning-sd-card-recording" title="Link to this heading">¶</a></h2>
+<p>SD-card recording (see <a class="reference internal" href="SENSORS.html#sd-card-recording-ble-only"><span class="std std-ref">SENSORS.md §5</span></a>)
+needs a 16-byte <code class="docutils literal notranslate"><span class="pre">user_id</span></code> set on the device before it’ll start — this is
+handled automatically, the same way license provisioning is:</p>
+<ul class="simple">
+<li><p>During every connect, the SDK sends the signed-in account’s identifier
+to the device as its <code class="docutils literal notranslate"><span class="pre">user_id</span></code> — no call needed on your part. Sign in
+<em>before</em> connecting for this to take effect; signing in after a device is
+already connected does <strong>not</strong> push it — reconnect the device (or call
+<code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">auth.provision_user_id(device)</span></code> yourself) instead.</p></li>
+<li><p>Signed out at connect time, nothing is sent — <code class="docutils literal notranslate"><span class="pre">set_storage_record()</span></code>
+then fails with <code class="docutils literal notranslate"><span class="pre">BtCmdStatus.ERR_STATE</span></code> until a <code class="docutils literal notranslate"><span class="pre">user_id</span></code> is set: sign in
+and reconnect (or call <code class="docutils literal notranslate"><span class="pre">auth.provision_user_id(device)</span></code>), or call
+<code class="docutils literal notranslate"><span class="pre">device.set_user_id(...)</span></code> yourself with exactly 16 bytes.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">auth.get_user_ref()</span></code> returns the raw value if you need it for your own
+purposes (e.g. logging); most apps never need to call it.</p></li>
+</ul>
+</section>
+<section id="uploading-a-recording-session">
+<h2>Uploading a recording session<a class="headerlink" href="#uploading-a-recording-session" title="Link to this heading">¶</a></h2>
+<p>Opening or uploading a cloud recording session
+(<a class="reference internal" href="SENSORS.html#upload-a-recording-session"><span class="std std-ref">SENSORS.md §6</span></a>) uses the cloud
+client’s stored access token from the last <code class="docutils literal notranslate"><span class="pre">sign_in_email</span></code> — not the
+in-memory tier. So it keeps working after <code class="docutils literal notranslate"><span class="pre">auth.logout()</span></code> and in a new
+process as long as a token is stored; with no stored token,
+<code class="docutils literal notranslate"><span class="pre">MudraServer.start_upload</span></code>, <code class="docutils literal notranslate"><span class="pre">upload_json_data</span></code>, and <code class="docutils literal notranslate"><span class="pre">upload_data</span></code> raise
+<code class="docutils literal notranslate"><span class="pre">requests.HTTPError</span></code> (“Unauthorized: No valid access token available”).
+Connecting a device is still optional for the file-upload path.</p>
+</section>
+<section id="practical-checklist-for-an-app-built-on-this-sdk">
+<h2>Practical checklist for an app built on this SDK<a class="headerlink" href="#practical-checklist-for-an-app-built-on-this-sdk" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>Add a sign-in UI (email/password at minimum — see <code class="docutils literal notranslate"><span class="pre">panels/auth.py</span></code> for a
+minimal example) unless you specifically want to ship a tool that only
+ever uses whatever tier a device already has.</p></li>
+<li><p>Sign in <strong>before</strong> connecting — the SDK then provisions the license and
+<code class="docutils literal notranslate"><span class="pre">user_id</span></code> on every connect and keeps the license renewed. If the user
+signs in while a device is already connected, call
+<code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">auth.provision_device(device)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">auth.provision_user_id(device)</span></code> (or reconnect).</p></li>
+<li><p>Call <code class="docutils literal notranslate"><span class="pre">sign_in_email</span></code> off the event loop (<code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">asyncio.to_thread(...)</span></code>)
+— it’s blocking HTTP.</p></li>
+<li><p>Surface the device’s actual tier back to the user via
+<code class="docutils literal notranslate"><span class="pre">set_on_license_device_info_received</span></code>, rather than assuming sign-in
+succeeded means the device is licensed — the two are asynchronous and
+independent.</p></li>
+<li><p>After a restart, the user must sign in again before devices get
+provisioned (the tier is memory-only), even though the stored cloud
+tokens survive. If your app offers “sign out”, clear those too
+(<code class="docutils literal notranslate"><span class="pre">auth.logout()</span></code> plus <code class="docutils literal notranslate"><span class="pre">AuthStorage().clear()</span></code>).</p></li>
+</ul>
+<p>See also: <a class="reference internal" href="CONNECTION.html#licensing-account-sign-in"><span class="std std-ref">CONNECTION.md §5</span></a> for
+this material in the context of the full connect/scan/ping flow.</p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="examples.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Examples</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="LSL.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Mudra SDK — Lab Streaming Layer (LSL) Guide</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, Wearable Devices
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Mudra SDK — Account Sign-In &amp; Licensing</a><ul>
+<li><a class="reference internal" href="#two-independent-pieces">Two independent pieces</a><ul>
+<li><a class="reference internal" href="#account-sign-in-mudra-sdk-auth">1. Account sign-in (<code class="docutils literal notranslate"><span class="pre">mudra_sdk.auth</span></code>)</a></li>
+<li><a class="reference internal" href="#device-level-license-query-apply">2. Device-level license query/apply</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#keeping-a-license-alive-licensemanager">Keeping a license alive: <code class="docutils literal notranslate"><span class="pre">LicenseManager</span></code></a></li>
+<li><a class="reference internal" href="#user-id-provisioning-sd-card-recording">user_id provisioning (SD-card recording)</a></li>
+<li><a class="reference internal" href="#uploading-a-recording-session">Uploading a recording session</a></li>
+<li><a class="reference internal" href="#practical-checklist-for-an-app-built-on-this-sdk">Practical checklist for an app built on this SDK</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="_static/documentation_options.js?v=fe7df9b0"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="_static/collapsible.js?v=6ff1e7b4"></script>
+    </body>
+</html>
