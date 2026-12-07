@@ -191,7 +191,9 @@ so it doesn't hold up the device connection.
 
 Every package the SDK delivers carries `timestamp`: the device's clock reading
 (1 MHz, counting from boot) for the package's **first** sample
-([data_format.md](data_format.md#timestamp-frequency-and-frequency_std)). It is
+([data_format.md](data_format.md#timestamp-frequency-and-frequency_std); on
+Mudra Pro and Mudra Ultimate 1.0.4+ — older Ultimate firmware stamps the
+last sample, which this bridge would place one package early). It is
 precise — taken on the sensor when the data was sampled, before any radio or
 USB delay — but it isn't in the host's clock. The bridge converts it with a
 `DeviceClockMapper`:

@@ -59,10 +59,6 @@ class BtCmdHIMU(Enum):
     GYR = 0x03
     ACC_RES = 0x04
     GYR_RES = 0x05
-    ACC_BW = 0x06
-    GYR_BW = 0x07
-    ACC_AVG = 0x08
-    GYR_AVG = 0x09
     STATE = 0x0A
 
     @property
@@ -84,10 +80,6 @@ class BtCmdFIMU(Enum):
     GYR = 0x03
     ACC_RES = 0x04
     GYR_RES = 0x05
-    ACC_BW = 0x06
-    GYR_BW = 0x07
-    ACC_AVG = 0x08
-    GYR_AVG = 0x09
     STATE = 0x0A
 
     @property
@@ -340,13 +332,17 @@ class FirmwareCallbacks(Enum):
     # BT_SYS_DEVICE_INFO's reply has NO feature byte on the wire — firmware
     # never echoes req->params[0] for this command (bt_command_manager.c
     # handle_system(), case BT_SYS_DEVICE_INFO): the frame is bare
-    # [0xF0, cmd_id, tier, valid, now32, floor32, expires32, serial[13]],
-    # 29 bytes total. Matched by exact length in from_data() (checked
-    # first, below) rather than a 3-byte prefix like the others — a
-    # FREE-tier reply (tier byte = 0x00) would otherwise collide with
-    # PING_RESPONSE_BYTES ([0xF0, SYSTEM, OK]) on their shared first 3 bytes.
+    # [0xF0, cmd_id, tier, valid, now32, floor32, expires32, serial[n]].
+    # The serial is 13 bytes on Mudra Pro (NUL-padded); on Mudra Ultimate
+    # 1.1.0 it's the serial's own length -- 13 or 15 characters, or "N/A"
+    # (3) when unprovisioned -- so the frame is 19, 29 or 31 bytes. Matched
+    # by exact length in from_data() (checked first, below) rather than a
+    # 3-byte prefix like the others — a FREE-tier reply (tier byte = 0x00)
+    # would otherwise collide with PING_RESPONSE_BYTES ([0xF0, SYSTEM, OK])
+    # on their shared first 3 bytes. No other SYSTEM reply has one of these
+    # lengths (VERSION 6, PING/status 3, TSYNC 10, LINKSTATS 47).
     DEVICE_INFO_HEADER_BYTES = bytes([cmdType.BT_CMD_RESPONSE_HEADER.value_int, BtCmdId.SYSTEM.value_int])
-    DEVICE_INFO_FRAME_LEN = 29
+    DEVICE_INFO_FRAME_LENS = (19, 29, 31)
 
     # BT_SYS_VERSION shares SYSTEM_VERSION's request cmd_id (0x00) with
     # DEVICE_INFO/PING and, like DEVICE_INFO, is sent via `resp_ok(cmd_id, ...)`
@@ -383,12 +379,12 @@ class FirmwareCallbacks(Enum):
         # Checked first, by exact length — see DEVICE_INFO_HEADER_BYTES above
         # for why this can't be a 3-byte prefix match like the others.
         if (
-            len(data) == FirmwareCallbacks.DEVICE_INFO_FRAME_LEN.value
+            len(data) in FirmwareCallbacks.DEVICE_INFO_FRAME_LENS.value
             and FirmwareCallbacks.are_bytes_equal(data[:2], FirmwareCallbacks.DEVICE_INFO_HEADER_BYTES.value)
         ):
             return FirmwareCallbacks.DEVICE_INFO
         # SYSTEM_VERSION: bare [0xF0, 0x00, maj, min, patch, tweak], 6 bytes —
-        # see the SYSTEM_VERSION comment above DEVICE_INFO_FRAME_LEN. Checked
+        # see the SYSTEM_VERSION comment above DEVICE_INFO_FRAME_LENS. Checked
         # by exact length, same as DEVICE_INFO, and before PING_RESPONSE_BYTES.
         if (
             len(data) == 6
@@ -504,96 +500,88 @@ class ProFirmwareCommand(Enum):
     hImuGyr = 15
     hImuAccRes = 16
     hImuGyrRes = 17
-    hImuAccBw = 18
-    hImuGyrBw = 19
-    hImuAccAvg = 20
-    hImuGyrAvg = 21
-    hImuStatus = 22
+    hImuStatus = 18
 
     # Finger IMU
-    enableFImu = 23
-    fImuOdr = 24
-    fImuAcc = 25
-    fImuGyr = 26
-    fImuAccRes = 27
-    fImuGyrRes = 28
-    fImuAccBw = 29
-    fImuGyrBw = 30
-    fImuAccAvg = 31
-    fImuGyrAvg = 32
-    fImuStatus = 33
+    enableFImu = 19
+    fImuOdr = 20
+    fImuAcc = 21
+    fImuGyr = 22
+    fImuAccRes = 23
+    fImuGyrRes = 24
+    fImuStatus = 25
 
     # Hand PPG (renamed in place from PPG — ordinals unchanged)
-    enablePpgH = 34
-    ppgHOdr = 35
-    ppgHDec = 36
-    ppgHLed = 37
-    ppgHTia = 38
-    ppgHPrpct = 39
-    ppgHClear = 40
-    ppgHSrc = 41
-    ppgHStatus = 42
+    enablePpgH = 26
+    ppgHOdr = 27
+    ppgHDec = 28
+    ppgHLed = 29
+    ppgHTia = 30
+    ppgHPrpct = 31
+    ppgHClear = 32
+    ppgHSrc = 33
+    ppgHStatus = 34
 
     # Battery
-    batStatus = 43
-    batSoc = 44
-    batVoltage = 45
-    batCharging = 46
-    batConnected = 47
-    batReset = 48
+    batStatus = 35
+    batSoc = 36
+    batVoltage = 37
+    batCharging = 38
+    batConnected = 39
+    batReset = 40
 
     # LED
-    ledSetState = 49
-    ledClrState = 50
-    ledRgb = 51
-    ledBlink = 52
-    ledOff = 53
-    ledGet = 54
+    ledSetState = 41
+    ledClrState = 42
+    ledRgb = 43
+    ledBlink = 44
+    ledOff = 45
+    ledGet = 46
 
     # BT control
-    btAdvStart = 55
-    btAdvStop = 56
-    btAdvGet = 57
-    btConnGet = 58
-    btNameSet = 59
-    btNameGet = 60
-    btNameReset = 61
-    btPhySet = 62
+    btAdvStart = 47
+    btAdvStop = 48
+    btAdvGet = 49
+    btConnGet = 50
+    btNameSet = 51
+    btNameGet = 52
+    btNameReset = 53
+    btPhySet = 54
 
     # TinyTap
-    enableTap = 63
+    enableTap = 55
 
     # Storage
-    storageRecordSet = 64
-    storageRecordState = 65
-    storageNextFileNum = 66
+    storageRecordSet = 56
+    storageRecordState = 57
+    storageNextFileNum = 58
 
     # Packet-loss test mode. Appended at the end; matches ProFirmwareCommands.h,
     # where these are also appended last so no existing ordinal shifts.
     # Ultimate has the same names at its own ordinals (and its own bytes).
-    emgTestMode = 67
-    hImuTestMode = 68
-    fImuTestMode = 69
-    ppgHTestMode = 70
+    emgTestMode = 59
+    hImuTestMode = 60
+    fImuTestMode = 61
+    ppgHTestMode = 62
 
     # Required before SD recording — also appended at the end; matches
     # ProFirmwareCommands.h, where this is likewise appended last (grouped
     # with the other end-of-enum entries) so no existing ordinal shifts.
-    systemUserIdSet = 71
+    systemUserIdSet = 63
 
     # Finger PPG — appended at the end, after every pre-existing entry, so
     # no existing ordinal shifts; matches ProFirmwareCommands.h, where this
     # group is likewise appended last.
-    enablePpgF = 72
-    ppgFOdr = 73
-    ppgFDec = 74
-    ppgFLed = 75
-    ppgFTia = 76
-    ppgFPrpct = 77
-    ppgFClear = 78
-    ppgFSrc = 79
-    ppgFStatus = 80
-    ppgFTestMode = 81
+    enablePpgF = 64
+    ppgFOdr = 65
+    ppgFDec = 66
+    ppgFLed = 67
+    ppgFTia = 68
+    ppgFPrpct = 69
+    ppgFClear = 70
+    ppgFSrc = 71
+    ppgFStatus = 72
+    ppgFTestMode = 73
 
     @property
     def description(self) -> str:
@@ -616,10 +604,6 @@ class ProFirmwareCommand(Enum):
             ProFirmwareCommand.hImuGyr: "H_IMU_GYR",
             ProFirmwareCommand.hImuAccRes: "H_IMU_ACC_RES",
             ProFirmwareCommand.hImuGyrRes: "H_IMU_GYR_RES",
-            ProFirmwareCommand.hImuAccBw: "H_IMU_ACC_BW",
-            ProFirmwareCommand.hImuGyrBw: "H_IMU_GYR_BW",
-            ProFirmwareCommand.hImuAccAvg: "H_IMU_ACC_AVG",
-            ProFirmwareCommand.hImuGyrAvg: "H_IMU_GYR_AVG",
             ProFirmwareCommand.hImuStatus: "H_IMU_STATUS",
             ProFirmwareCommand.enableFImu: "ENABLE_F_IMU",
             ProFirmwareCommand.fImuOdr: "F_IMU_ODR",
@@ -627,10 +611,6 @@ class ProFirmwareCommand(Enum):
             ProFirmwareCommand.fImuGyr: "F_IMU_GYR",
             ProFirmwareCommand.fImuAccRes: "F_IMU_ACC_RES",
             ProFirmwareCommand.fImuGyrRes: "F_IMU_GYR_RES",
-            ProFirmwareCommand.fImuAccBw: "F_IMU_ACC_BW",
-            ProFirmwareCommand.fImuGyrBw: "F_IMU_GYR_BW",
-            ProFirmwareCommand.fImuAccAvg: "F_IMU_ACC_AVG",
-            ProFirmwareCommand.fImuGyrAvg: "F_IMU_GYR_AVG",
             ProFirmwareCommand.fImuStatus: "F_IMU_STATUS",
             ProFirmwareCommand.enablePpgH: "ENABLE_PPG_H",
             ProFirmwareCommand.ppgHOdr: "PPG_H_ODR",
@@ -733,95 +713,87 @@ class UltimateFirmwareCommand(Enum):
     hImuGyr = 21
     hImuAccRes = 22
     hImuGyrRes = 23
-    hImuAccBw = 24
-    hImuGyrBw = 25
-    hImuAccAvg = 26
-    hImuGyrAvg = 27
-    hImuStatus = 28
+    hImuStatus = 24
 
     # Finger IMU
-    enableFImu = 29
-    fImuOdr = 30
-    fImuAcc = 31
-    fImuGyr = 32
-    fImuAccRes = 33
-    fImuGyrRes = 34
-    fImuAccBw = 35
-    fImuGyrBw = 36
-    fImuAccAvg = 37
-    fImuGyrAvg = 38
-    fImuStatus = 39
+    enableFImu = 25
+    fImuOdr = 26
+    fImuAcc = 27
+    fImuGyr = 28
+    fImuAccRes = 29
+    fImuGyrRes = 30
+    fImuStatus = 31
 
     # Hand PPG (renamed in place from PPG — ordinals unchanged)
-    enablePpgH = 40
-    ppgHOdr = 41
-    ppgHDec = 42
-    ppgHLed = 43
-    ppgHTia = 44
-    ppgHPrpct = 45
-    ppgHClear = 46
-    ppgHSrc = 47
-    ppgHStatus = 48
+    enablePpgH = 32
+    ppgHOdr = 33
+    ppgHDec = 34
+    ppgHLed = 35
+    ppgHTia = 36
+    ppgHPrpct = 37
+    ppgHClear = 38
+    ppgHSrc = 39
+    ppgHStatus = 40
 
     # Battery
-    batStatus = 49
-    batSoc = 50
-    batVoltage = 51
-    batCharging = 52
-    batConnected = 53
-    batReset = 54
+    batStatus = 41
+    batSoc = 42
+    batVoltage = 43
+    batCharging = 44
+    batConnected = 45
+    batReset = 46
 
     # LED
-    ledSetState = 55
-    ledClrState = 56
-    ledRgb = 57
-    ledBlink = 58
-    ledOff = 59
-    ledGet = 60
+    ledSetState = 47
+    ledClrState = 48
+    ledRgb = 49
+    ledBlink = 50
+    ledOff = 51
+    ledGet = 52
 
     # BT control
-    btAdvStart = 61
-    btAdvStop = 62
-    btAdvGet = 63
-    btConnGet = 64
-    btNameSet = 65
-    btNameGet = 66
-    btNameReset = 67
-    btPhySet = 68
+    btAdvStart = 53
+    btAdvStop = 54
+    btAdvGet = 55
+    btConnGet = 56
+    btNameSet = 57
+    btNameGet = 58
+    btNameReset = 59
+    btPhySet = 60
 
     # TinyTap
-    enableTap = 69
+    enableTap = 61
 
     # Storage
-    storageRecordSet = 70
-    storageRecordState = 71
-    storageNextFileNum = 72
+    storageRecordSet = 62
+    storageRecordState = 63
+    storageNextFileNum = 64
 
     # Required before SD recording. RAM-only on the device, no action byte,
     # no getter (mirrors LICENSE_SET).
-    systemUserIdSet = 73
+    systemUserIdSet = 65
 
     # Finger PPG — appended at the end, after every pre-existing entry, so
     # no existing ordinal shifts; matches UltimateFirmwareCommands.h, where this
     # group is likewise appended last.
-    enablePpgF = 74
-    ppgFOdr = 75
-    ppgFDec = 76
-    ppgFLed = 77
-    ppgFTia = 78
-    ppgFPrpct = 79
-    ppgFClear = 80
-    ppgFSrc = 81
-    ppgFStatus = 82
+    enablePpgF = 66
+    ppgFOdr = 67
+    ppgFDec = 68
+    ppgFLed = 69
+    ppgFTia = 70
+    ppgFPrpct = 71
+    ppgFClear = 72
+    ppgFSrc = 73
+    ppgFStatus = 74
 
     # Packet-loss counter test mode — appended after every pre-existing entry
     # (matches UltimateFirmwareCommands.h). Names match ProFirmwareCommand's so
     # MudraDevice's shared set_*_test_mode methods resolve them on either model.
-    emgTestMode = 83
-    hImuTestMode = 84
-    fImuTestMode = 85
-    ppgHTestMode = 86
-    ppgFTestMode = 87
+    emgTestMode = 75
+    hImuTestMode = 76
+    fImuTestMode = 77
+    ppgHTestMode = 78
+    ppgFTestMode = 79
 
     @property
     def description(self) -> str:
@@ -850,10 +822,6 @@ class UltimateFirmwareCommand(Enum):
             UltimateFirmwareCommand.hImuGyr: "H_IMU_GYR",
             UltimateFirmwareCommand.hImuAccRes: "H_IMU_ACC_RES",
             UltimateFirmwareCommand.hImuGyrRes: "H_IMU_GYR_RES",
-            UltimateFirmwareCommand.hImuAccBw: "H_IMU_ACC_BW",
-            UltimateFirmwareCommand.hImuGyrBw: "H_IMU_GYR_BW",
-            UltimateFirmwareCommand.hImuAccAvg: "H_IMU_ACC_AVG",
-            UltimateFirmwareCommand.hImuGyrAvg: "H_IMU_GYR_AVG",
             UltimateFirmwareCommand.hImuStatus: "H_IMU_STATUS",
             UltimateFirmwareCommand.enableFImu: "ENABLE_F_IMU",
             UltimateFirmwareCommand.fImuOdr: "F_IMU_ODR",
@@ -861,10 +829,6 @@ class UltimateFirmwareCommand(Enum):
             UltimateFirmwareCommand.fImuGyr: "F_IMU_GYR",
             UltimateFirmwareCommand.fImuAccRes: "F_IMU_ACC_RES",
             UltimateFirmwareCommand.fImuGyrRes: "F_IMU_GYR_RES",
-            UltimateFirmwareCommand.fImuAccBw: "F_IMU_ACC_BW",
-            UltimateFirmwareCommand.fImuGyrBw: "F_IMU_GYR_BW",
-            UltimateFirmwareCommand.fImuAccAvg: "F_IMU_ACC_AVG",
-            UltimateFirmwareCommand.fImuGyrAvg: "F_IMU_GYR_AVG",
             UltimateFirmwareCommand.fImuStatus: "F_IMU_STATUS",
             UltimateFirmwareCommand.enablePpgH: "ENABLE_PPG_H",
             UltimateFirmwareCommand.ppgHOdr: "PPG_H_ODR",

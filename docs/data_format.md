@@ -62,10 +62,13 @@ The other three callback arguments, per package (not per individual sample):
 
 - **`timestamp`** — the device clock reading for the package's **first**
   sample (`ts_cyc`, GRTC-backed, 64-bit, no rollover), in **1 MHz ticks**
-  (one tick per microsecond — `mudra_sdk.lsl.GRTC_CPS`). Measured on Mudra Pro
-  fw 2.0.2.0 and Mudra Ultimate fw 1.0.3.0: where package sizes vary,
-  consecutive stamps differ by the *previous* package's sample count × the
-  sample period. A device clock value, not a
+  (one tick per microsecond — `mudra_sdk.lsl.GRTC_CPS`), on Mudra Pro and on
+  Mudra Ultimate 1.0.4 and later: sample *i* of a package is at
+  `timestamp + i × period`, and where package sizes vary, consecutive stamps
+  differ by the *previous* package's sample count × the sample period. Older
+  Ultimate firmware (up to 1.0.3, and the separate 1.1.0 line) stamps the
+  package's **last** sample instead; the bytes look the same, so only the
+  firmware version tells them apart. A device clock value, not a
   host wall-clock time — don't compare it directly against
   `time.time()`/`time.perf_counter()`.
 - **`frequency`** — **packages per second** observed over roughly the last

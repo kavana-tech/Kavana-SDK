@@ -9,7 +9,7 @@ from mudra_sdk.models.enums import (
 from mudra_sdk.models.cdc_device import CdcDevice
 from ..service import BleService, MudraCharacteristicUUID
 from ..service.cdc_service import CdcService
-from ..service.dfu_service import DfuService
+from ..service.dfu_service import DfuService, find_recovery_ports
 from ..libs import load_library
 from ctypes import CDLL
 from typing import Callable, List, Optional, Union
@@ -76,14 +76,24 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
     async def send_general_command(self, device: mudraDeviceModule.MudraDevice, command: bytes):
         await self._ble_service.send_general_command(device, command)
 
-    async def send_cdc_command(self, device: mudraDeviceModule.MudraDevice, command: str) -> None:
-        """Send one ASCII CONFIG-port command for a CDC-transport device.
+    async def send_cdc_command(
+        self,
+        device: mudraDeviceModule.MudraDevice,
+        command: str,
+        until: Optional[str] = None,
+        timeout: Optional[float] = None,
+    ) -> str:
+        """Send one ASCII CONFIG-port command for a CDC-transport device and
+        return its reply line.
 
         The device's reply is also forwarded to ``on_command_reply_received``
         (below), which decodes it into the same higher-level events BLE
         produces (sensor status / command errors) where a mapping exists.
+        `until`/`timeout` wait for a reply line with that prefix — see
+        ``CdcService.query``.
         """
-        await self._cdc_service.query(device.as_cdc_device(), command)
+        kwargs = {} if timeout is None else {"timeout": timeout}
+        return await self._cdc_service.query(device.as_cdc_device(), command, until=until, **kwargs)
 
     async def send_cdc_ping(self, device: mudraDeviceModule.MudraDevice) -> None:
         await self._cdc_service.ping(device.as_cdc_device())
@@ -125,13 +135,42 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
         exclude_ports = [p for p in (cdc_device.config_port, cdc_device.data_port) if p]
         port = await self._dfu_service.find_port(cdc_device.serial_number, exclude_ports)
         if port is None:
+            if find_recovery_ports():
+                # A single-slot band whose last update was interrupted waits
+                # in its loader's recovery with no app: resume there.
+                return await self._dfu_service.update_in_recovery(
+                    image, on_progress=on_progress, on_stage=on_stage
+                )
             raise RuntimeError(
                 "Could not find the device's SMP (firmware-update) port — "
                 "is it running DFU-enabled firmware?"
             )
+        product = "mudra_ultimate" if device.model == MudraModel.ULTIMATE else "mudra_pro"
         return await self._dfu_service.update(
-            port, image, on_progress=on_progress, on_stage=on_stage
+            port, image, product=product, on_progress=on_progress, on_stage=on_stage
         )
+
+    async def start_recovery_dfu(
+        self,
+        firmware_path: str,
+        on_progress: Optional[Callable[[int, int], None]] = None,
+        on_stage: Optional[Callable[[str], None]] = None,
+    ) -> str:
+        """Upload firmware to a band waiting in the single-slot loader's USB
+        recovery ("Mudra Ultimate Recovery"), e.g. after an interrupted
+        update. No connected device is needed — the band has no running app
+        to connect to. Exactly one band may be in recovery. Returns the
+        uploaded image's version; the band boots it right after."""
+        with open(firmware_path, "rb") as f:
+            image = f.read()
+        return await self._dfu_service.update_in_recovery(
+            image, on_progress=on_progress, on_stage=on_stage
+        )
+
+    @staticmethod
+    def recovery_ports() -> List[str]:
+        """Serial ports of bands waiting in the single-slot loader's recovery."""
+        return find_recovery_ports()
 
     ### ----------------------- Connection Methods ----------------------- ###
 

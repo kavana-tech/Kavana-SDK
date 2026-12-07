@@ -32,7 +32,7 @@ def _make_sensor_callback(state: DeviceState, sensor_name: str) -> Callable:
 
 
 async def _set_sensor_enabled(
-    state: DeviceState, device: MudraDevice, sensor: str, enabled: bool
+    state: DeviceState, device: MudraDevice, sensor: str, enabled: bool, keep_chart: bool = False
 ) -> None:
     callback = _make_sensor_callback(state, sensor) if enabled else None
     # Sensor Test tab: the stream restarts, so its next interval and its
@@ -53,8 +53,38 @@ async def _set_sensor_enabled(
     else:
         raise ValueError(f"Unknown sensor: {sensor}")
 
-    if not enabled and state.charts is not None:
+    if not enabled and not keep_chart and state.charts is not None:
         state.charts.clear(sensor)
+
+
+_STATUS_INFO = {
+    "EMG": MudraDevice.get_emg_status_info,
+    "IMU_H": MudraDevice.get_h_imu_status_info,
+    "IMU_F": MudraDevice.get_f_imu_status_info,
+    "PPG_H": MudraDevice.get_ppg_h_status_info,
+    "PPG_F": MudraDevice.get_ppg_f_status_info,
+}
+
+
+async def reconfigure(state: DeviceState, device: MudraDevice, sensors, apply) -> None:
+    """Run `apply(device)` with `sensors` stopped. Both firmwares refuse a
+    sensor's configuration (ODR, ranges, BW/AVG, PPG settings) while it
+    streams, with ERR_BUSY, so a setting changed from the Config tab while
+    watching the stream never took effect. Stop the ones that are streaming
+    (the charts keep their history), apply, and restart them -- in that order:
+    the device handles commands in the order sent."""
+    running = []
+    for sensor in sensors:
+        status = _STATUS_INFO[sensor](device)
+        if status is not None and status.enabled:
+            running.append(sensor)
+    for sensor in running:
+        await _set_sensor_enabled(state, device, sensor, False, keep_chart=True)
+    try:
+        await apply(device)
+    finally:
+        for sensor in running:
+            await _set_sensor_enabled(state, device, sensor, True)
 
 
 def toggle_sensor(state: DeviceState, sensor: str, enabled: bool) -> None:
