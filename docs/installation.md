@@ -40,7 +40,7 @@ Your device also needs the firmware this SDK release supports:
 
 <!-- firmware-versions:sentence -->
 
-This SDK version (**0.6.0**) supports Mudra Pro firmware **2.0.2.6** and Mudra Ultimate firmware **1.0.3.9**.
+This SDK version (**0.7.0**) supports Mudra Pro firmware **2.0.2.7** and Mudra Ultimate firmware **1.0.4.1**.
 
 <!-- /firmware-versions -->
 

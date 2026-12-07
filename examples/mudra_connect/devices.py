@@ -14,6 +14,7 @@ from mudra_sdk.models.mudra_device import MudraDevice
 
 from .anim import set_indicator
 from .device_window import open_device_window
+from .recovery import start_recovery_watch
 from .state import AppState
 from .theme import (
     ACCENT,
@@ -253,6 +254,10 @@ def _toggle_scan(state: AppState, transport: str) -> None:
             state.set_status(f"Scanning for {label} devices...")
         coro = state.mudra.scan_ble() if transport == "ble" else state.mudra.scan_cdc()
         state.bridge.submit(coro)
+        if transport == "cdc":
+            # A band left in recovery by an interrupted update isn't a CDC
+            # device; it gets its own card (recovery.py).
+            start_recovery_watch(state)
     else:
         if state.set_status is not None:
             state.set_status(f"Stopping {label} scan...")

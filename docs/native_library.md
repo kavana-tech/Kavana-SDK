@@ -40,7 +40,8 @@ changes, across:
 
 - windows-x64 (64-bit Python only — the `windows/x86` binary in the tree is
   stale and unsupported)
-- macos-arm64, macos-x86_64 (`mudra_sdk/libs/darwin/...`)
+- macos-arm64, macos-x86_64 (`mudra_sdk/libs/darwin/...`), built for macOS 14
+  and later
 - linux-x86_64, linux-aarch64
 
 If you do change anything under `mudra_sdk/core/`, **don't hand-edit the

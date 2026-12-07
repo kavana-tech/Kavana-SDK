@@ -57,14 +57,14 @@ panel maps to one guide page:
 | Devices | `devices.py` | BLE/CDC scan toggles, connect/disconnect — [CONNECTION.md §1–2](CONNECTION.md) |
 | Device windows | `device_window.py`, `state.py` | One window per connected device, each with its own state (`DeviceState`) — [CONNECTION.md §8](CONNECTION.md#8-multiple-devices-at-once) |
 | Sensor charts | `charts.py`, `sensors.py` | Live EMG/IMU/PPG_H/PPG_F plots, per-sensor enable — [SENSORS.md §1](SENSORS.md#1-enable--disable-a-sensors-data-stream) |
-| Config | `panels/config.py` | ODR/resolution/range get/set per sensor — [SENSORS.md §3](SENSORS.md#3-configure-a-sensor-odr-resolution-ranges-etc) |
+| Config | `panels/config.py` | ODR/resolution/range get/set per sensor — [SENSORS.md §3](SENSORS.md#3-configure-a-sensor-odr-resolution-ranges-etc). A setting changed while its sensor streams is applied by stopping the stream, setting it and restarting (`sensors.reconfigure`) |
 | Sensor test | `panels/sensor_test.py`, `panels/packet_loss.py`, `packet_loss_chart.py`, `timestamp_chart.py`, `testmode_ts.py` | Test-mode Start/Stop per sensor + live loss chart — [SENSORS.md §4](SENSORS.md#4-packet-loss-test-mode). On firmware whose test mode also puts each sample's timestamp on channel 1, it charts the interval between samples, flags jumps and records them to CSV |
 | Recording | `panels/recording.py` (SD) / `panels/pc_recording.py` (host-side JSON) / `panels/upload.py` (cloud session, under PC Recording) | SD-card recording — [SENSORS.md §5](SENSORS.md#5-sd-card-recording-ble-only). Upload — [SENSORS.md §6](SENSORS.md#6-upload-a-recording-session): **Start Server Session**, then **Upload Session** (the device's PC recording) or **Upload Files…** (files from disk) |
 | Ping | `panels/ping.py`, `ping_chart.py` | Round-trip latency — [CONNECTION.md §3](CONNECTION.md#3-ping--round-trip-check) |
 | Command | `panels/command.py` | Raw/advanced commands, branching on `device.transport` — [CONNECTION.md §4](CONNECTION.md#4-raw--advanced-commands) |
 | Auth | `panels/auth.py` | Sign-in bar — [AUTH.md](AUTH.md) |
 | Device indicators | `status_ui.py` | Each device window's FW / battery / license-tier readouts, plus every status callback the app registers — [CALLBACKS.md](CALLBACKS.md) |
-| Firmware update | `panels/dfu.py` | DFU over USB-CDC — [CONNECTION.md §6](CONNECTION.md#6-firmware-update-dfu-usb-only) |
+| Firmware update | `panels/dfu.py`, `recovery.py` | DFU over USB-CDC — [CONNECTION.md §6](CONNECTION.md#6-firmware-update-dfu-usb-only). A band left in recovery by an interrupted update gets its own card in the main window during a CDC scan, with **Update Firmware…** |
 
 The window looks the same on Windows, macOS and Linux: `theme.py` picks an
 installed UI font and sizes text and spacing from the display's scale

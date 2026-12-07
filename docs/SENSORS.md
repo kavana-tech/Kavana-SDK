@@ -216,9 +216,18 @@ after `connect()` returns.
 > ```
 >
 > Same pattern for H_IMU/F_IMU/PPG_H/PPG_F — for PPG, disable **both** PPG
-> sensors first (see below). Skipping the disable step risks a
-> rejected command, a corrupted/mismatched data stream, or firmware-side
-> undefined behavior depending on sensor and transport.
+> sensors first (see below). Both Mudra Pro and Mudra Ultimate **refuse** a
+> configuration change while that sensor streams: the setting is not applied,
+> and the refusal arrives through the command-error callback as `ERR_BUSY`.
+> The device handles commands in the order sent, so disable → set → enable
+> needs no waits in between.
+>
+> The IMU range setters (`set_h_imu_acc`/`set_h_imu_gyr`/`set_f_imu_*`) don't
+> change how the SDK scales IMU data (g, dps) themselves: it follows the
+> ranges in the IMU status the device pushes once a change is applied, so a
+> refused change leaves the scaling matching the data. A correctly applied
+> range change leaves the values the same in g and dps; it changes only the
+> largest value the sensor can measure and its resolution.
 
 Every config parameter follows the same `set_x` / `get_x` pair, and both
 return `None`. **Replies to the individual parameter GETs (`get_emg_odr()`,
@@ -242,8 +251,6 @@ await device.get_emg_res_max()                 # read-only, max post-process val
 await device.set_h_imu_odr(IMUODR.imuHOdr200)
 await device.set_h_imu_acc(4)                   # accel range, g — IMUAccRange values: 2/4/8/16
 await device.set_h_imu_gyr(500)                 # gyro range, dps — IMUGyrRange: 125/250/500/1000/2000
-await device.set_h_imu_acc_bw(2)                # bandwidth divisor
-await device.set_h_imu_acc_avg(4)               # averaging samples
 # ...get_h_imu_* mirrors each set_h_imu_*; f_imu_* is identical, just for the finger IMU
 
 await device.set_ppg_h_odr(PPGODR.ppgOdr100)     # chip-wide: PPG_F follows

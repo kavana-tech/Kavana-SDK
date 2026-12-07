@@ -94,14 +94,22 @@ _VERSION_LINE_RE = re.compile(
 # so it doesn't break this line's parsing on newer firmware, and optional so
 # older firmware without it still matches. mudra_ultimate additionally inserts
 # " init_faults=<hex>" (see main.c's partial-boot bitmask) before usb_sn and
-# appends " git=<hash>[+]" after it — both matched-but-ignored, both optional,
-# same reasoning as usb_sn above.
+# appends " git=<hash>[+]" after it. Ultimate 1.1.0 adds " lic_ver=<n>" (the
+# highest licence-token version it accepts) and " loader=<id>" (the installed
+# bootloader) between usb_sn and git, and the firmware keeps adding fields
+# before git=, so every " key=value" field after expires= is matched and
+# ignored rather than listed one by one -- a new field must not stop the
+# whole line from parsing again.
 _DEVICE_INFO_LINE_RE = re.compile(
     r"^DEVICE_INFO serial=(\S+) fw=\d+\.\d+\.\d+ tier=(\d+) token_tier=\d+ valid=(\d+) "
     r"now=(\d+) floor=(\d+) issued=\d+ expires=(\d+)"
-    r"(?: init_faults=\S+)?(?: usb_sn=\S+)?(?: git=\S+)?\s*$"
+    r"(?: \w+=\S*)*\s*$"
 )
-_DEVICE_INFO_SERIAL_LEN = 13
+# The serial is 13 characters, or 15 on newer Ultimate units.
+# MudraDevice._on_license_device_info_received sizes the serial from the frame
+# length, so pad a short one to 13 and pass up to 15 through unchanged.
+_DEVICE_INFO_SERIAL_LEN_MIN = 13
+_DEVICE_INFO_SERIAL_LEN_MAX = 15
 
 # BAT_SOC?/BAT_CHG? replies (h_bat_soc()/h_bat_chg() in cdc_handlers.c) — the
 # CDC analogues of BLE's GATT Battery Service / power-state notifications.
@@ -121,6 +129,12 @@ BAUDRATE = 921600
 _PROBE_TIMEOUT = 0.6
 _DATA_READ_TIMEOUT = 0.1
 _CONFIG_READ_TIMEOUT = 0.5
+# How long `query` keeps reading for a reply line to finish. Ultimate 1.1.0
+# runs CONFIG commands on a work queue of their own and sends replies through
+# a TX ring that waits up to 1 s for space, so a reply is no longer written
+# while the command is being read -- it can arrive late, or in pieces.
+_REPLY_TIMEOUT = 1.0
+_REPLY_QUIET = 0.02
 
 
 @dataclass
@@ -321,8 +335,22 @@ class CdcService:
         conn.config_ser.write(command.encode("ascii") + b"\r\n")
         conn.config_ser.flush()
 
-    async def query(self, device: CdcDevice, command: str, settle: float = 0.1) -> str:
+    async def query(
+        self,
+        device: CdcDevice,
+        command: str,
+        settle: float = 0.1,
+        until: Optional[str] = None,
+        timeout: float = _REPLY_TIMEOUT,
+    ) -> str:
         """Send an ASCII command and return the device's reply line (stripped).
+
+        Reads until the reply ends in a complete line, for up to `timeout`
+        seconds. With `until`, it keeps reading until a line starting with
+        that prefix arrives and returns that line (``""`` if none came in
+        time) — for a reply that comes after the device finishes a slow job,
+        such as ``LICENSE``, which Ultimate 1.1.0 answers only once the token
+        is stored.
 
         Also classifies the reply the way `BleService._command_notification_handler`
         classifies a binary GATT notification — via `_dispatch_reply` below —
@@ -343,16 +371,20 @@ class CdcService:
             return ""
         loop = asyncio.get_running_loop()
         async with conn.config_lock:
-            raw_reply = await loop.run_in_executor(None, self._query_sync, conn, command, settle)
-        # A single blind read can catch more than one line: firmware pushes
-        # a state-change notification (e.g. "EMG 1 3200 16") *before* it acks
+            raw_reply = await loop.run_in_executor(
+                None, self._query_sync, conn, command, settle, until, timeout
+            )
+        # One read can catch more than one line: firmware pushes a
+        # state-change notification (e.g. "EMG 1 3200 16") *before* it acks
         # the command that triggered it (e.g. "EMG_ON OK") — see
         # peripherals_emg_start()/on_emg_state_change() in the firmware.
         # Dispatch each line on its own; the direct reply to `command` is
         # always the last one.
-        lines = [l for l in raw_reply.splitlines() if l]
+        lines = [l.strip() for l in raw_reply.splitlines() if l.strip()]
         for line in lines:
             self._dispatch_reply(device, line)
+        if until is not None:
+            return next((l for l in lines if l.startswith(until)), "")
         return lines[-1] if lines else ""
 
     def _dispatch_reply(self, device: CdcDevice, line: str) -> None:
@@ -374,9 +406,11 @@ class CdcService:
         # numeric fields. CDC has no numeric status code, so the mapping is
         # necessarily best-effort: "running"/"license" are the shared-setter
         # reasons (the firmware's config-while-running guard / tier gate);
-        # "format"/"bind"/"expired"/"internal" are h_license_set's own
-        # reasons (license.c's license_apply_token) — anything else (e.g. a
-        # bare numeric errno, as some getters emit) becomes ERR_UNKNOWN.
+        # "format"/"bind"/"expired"/"internal"/"persist" are h_license_set's
+        # own reasons (license.c's license_apply_token; "persist" = the
+        # token verified but the EEPROM write failed, which BLE reports as
+        # ERR_INTERNAL) — anything else (e.g. a bare numeric errno, as some
+        # getters emit) becomes ERR_UNKNOWN.
         if rest and rest[0].upper() == "ERROR":
             cmd_id = _cdc_cmd_id_for_token(token)
             if cmd_id is not None:
@@ -388,6 +422,7 @@ class CdcService:
                     "bind": BtCmdStatus.ERR_LICENSE,
                     "expired": BtCmdStatus.ERR_LICENSE,
                     "internal": BtCmdStatus.ERR_INTERNAL,
+                    "persist": BtCmdStatus.ERR_INTERNAL,
                 }.get(reason, BtCmdStatus.ERR_UNKNOWN)
                 logger.warning(f"CDC command error from {address}: {line!r} -> {cmd_id.name}/{status.name}")
                 self._delegate.on_command_error_received(address, cmd_id, status)
@@ -409,13 +444,13 @@ class CdcService:
         device_info_match = _DEVICE_INFO_LINE_RE.match(line)
         if device_info_match:
             # Re-encode into the exact [0xF0, SYSTEM, tier, valid, now32,
-            # floor32, expires32, serial[13]] frame BLE's BT_SYS_DEVICE_INFO
-            # reply already uses, so both transports share MudraDevice
-            # ._on_license_device_info_received's one decoder — same pattern
-            # as the VERSION line above.
+            # floor32, expires32, serial[13|15]] frame BLE's
+            # BT_SYS_DEVICE_INFO reply already uses, so both transports share
+            # MudraDevice._on_license_device_info_received's one decoder —
+            # same pattern as the VERSION line above.
             serial, tier, valid, now, floor, expires_at = device_info_match.groups()
-            serial_bytes = serial.encode("ascii", errors="replace")[:_DEVICE_INFO_SERIAL_LEN]
-            serial_bytes = serial_bytes.ljust(_DEVICE_INFO_SERIAL_LEN, b"\x00")
+            serial_bytes = serial.encode("ascii", errors="replace")[:_DEVICE_INFO_SERIAL_LEN_MAX]
+            serial_bytes = serial_bytes.ljust(_DEVICE_INFO_SERIAL_LEN_MIN, b"\x00")
             payload = struct.pack("<BBIII", int(tier), int(valid), int(now), int(floor), int(expires_at))
             frame = bytes([cmdType.BT_CMD_RESPONSE_HEADER.value_int, BtCmdId.SYSTEM.value_int]) + payload + serial_bytes
             self._delegate.on_device_info_received(address, frame)
@@ -479,11 +514,33 @@ class CdcService:
         frame = bytes([cmdType.BT_CMD_RESPONSE_HEADER.value_int, cmd_id.value_int, feature]) + payload
         self._delegate.on_sensor_status_received(address, sensor_type, frame)
 
-    def _query_sync(self, conn: _CdcConnection, command: str, settle: float) -> str:
+    def _query_sync(
+        self,
+        conn: _CdcConnection,
+        command: str,
+        settle: float,
+        until: Optional[str],
+        timeout: float,
+    ) -> str:
         self._write_line(conn, command)
         time.sleep(settle)
-        raw = conn.config_ser.read(conn.config_ser.in_waiting or 1)
-        return raw.decode("ascii", errors="replace").strip()
+        ser = conn.config_ser
+        deadline = time.monotonic() + timeout
+        buf = b""
+        while True:
+            # Blocks for up to the port's read timeout when nothing is
+            # waiting, so this isn't a busy loop.
+            buf += ser.read(ser.in_waiting or 1)
+            text = buf.decode("ascii", errors="replace")
+            if text.endswith("\n"):
+                # A state-change push and the ack after it are sent back to
+                # back, so give a following line a moment to start.
+                time.sleep(_REPLY_QUIET)
+            done = text.endswith("\n") and not ser.in_waiting
+            if done and until is not None:
+                done = any(l.strip().startswith(until) for l in text.splitlines())
+            if done or time.monotonic() >= deadline:
+                return text
 
     async def ping(self, device: CdcDevice) -> bool:
         """Round-trip probe via the `CDC?` handshake (CDC has no PING token)."""
@@ -554,8 +611,23 @@ class CdcService:
             key = p.serial_number or p.device
             groups.setdefault(key, []).append(p)
 
+        # Never probe a connected device: the probe opens its ports, and a
+        # second open of the DATA port under the live reader makes pyserial
+        # fail that read ("multiple access on port?"), which reads as a USB
+        # drop and disconnects the device. Its entry from the scan that found
+        # it stays in _discovered_devices.
+        connected = set(self._connections)
+        busy_ports = {
+            port
+            for conn in list(self._connections.values())
+            for port in (conn.device.config_port, conn.device.data_port)
+            if port
+        }
+
         devices: List[CdcDevice] = []
         for serial_number, ports in groups.items():
+            if serial_number in connected or any(p.device in busy_ports for p in ports):
+                continue
             data_port, config_port = self._scan_roles_with_retry([p.device for p in ports])
             if config_port is None:
                 continue

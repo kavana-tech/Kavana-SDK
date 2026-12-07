@@ -123,11 +123,34 @@ find nothing), and command encoding, sensor-data parsing and
 ## Firmware update (`start_dfu`) fails
 
 - **`DfuError` mid-flow** — its `.stage`/`.message` identify which step
-  failed (connect / upload / mark / reset). MCUboot swaps and boots the new
+  failed (connect / check / recovery / upload / mark / reset). MCUboot swaps and boots the new
   image on its own after reset; there's no device-side "update complete"
   push, so reconnect afterward to confirm the new version actually landed.
   `DfuError` is a subclass of `RuntimeError`, so catch it **first** if you
   handle both.
+- **`DfuError` at stage `check`** — nothing was sent: the image doesn't fit
+  the device's bootloader, and `.message` says why. The usual cases: a
+  single-slot image (Mudra Ultimate 1.0.4+) for a band still on the two-slot
+  1.0.3 bootloader, or a two-slot image for a single-slot band. Moving a band
+  between bootloader layouts needs factory programming. Also: an image for
+  the other product or radio, or a file that isn't a signed firmware image.
+- **`DfuError` at stage `recovery`** (single-slot firmware) — the band refused
+  to restart into its USB recovery (its firmware could not switch off the
+  power-management watchdog first), another band was already waiting in
+  recovery, or the band did not reappear as "Mudra Ultimate Recovery" within
+  30 s. Nothing was written yet.
+- **The device disconnects in the middle of an update** — expected on
+  single-slot firmware: the band restarts into its bootloader, which is a
+  different USB device. The update carries on there.
+- **A band shows up only as "Mudra Ultimate Recovery"** — a single-slot update
+  was interrupted and the band has no running firmware (its LED glows
+  purple; constant purple means an upload is still being written). Run the update again:
+  `Mudra().start_recovery_dfu(path)`. In Mudra Connect, a CDC scan doesn't
+  list it as a device (it has no firmware to connect to) but shows a
+  **Mudra Ultimate Recovery** card with an Update Firmware button; Start
+  Update in a still-open device window works too. If no recovery port appears
+  after replugging the USB cable, reset the band: the bootloader's USB may not
+  reconnect after an unplug.
 - **Plain `RuntimeError` before anything starts** — either `device` has no CDC
   identity (DFU is USB-only, no BLE transport exists on either product yet)
   or the SDK couldn't find a third USB-CDC SMP port on the device (it needs

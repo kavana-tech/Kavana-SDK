@@ -8,6 +8,7 @@ version before it. Earlier releases used the names Mudra Pro SDK (0.4.4 and
 ```{toctree}
 :maxdepth: 1
 
+0.7.0
 0.6.0
 0.5.1
 0.5.0

@@ -36,12 +36,12 @@ everything but the extras below.
 
 <!-- firmware-versions:table -->
 
-This SDK version (**0.6.0**) supports:
+This SDK version (**0.7.0**) supports:
 
 | Model | Firmware |
 |---|---|
-| Mudra Pro | 2.0.2.6 |
-| Mudra Ultimate | 1.0.3.9 |
+| Mudra Pro | 2.0.2.7 |
+| Mudra Ultimate | 1.0.4.1 |
 
 <!-- /firmware-versions -->
 
@@ -56,6 +56,18 @@ reply arrives through the `set_on_firmware_version_received` callback, and
 afterwards `device.get_firmware_version_info().version_string` returns it
 (e.g. `"2.0.2.5"`). Update a device's firmware over USB with the SDK's DFU
 support — see [CONNECTION.md §6](CONNECTION.md#6-firmware-update-dfu-usb-only).
+
+**Mudra Ultimate 1.0.4 can't be installed over USB on a unit running
+1.0.3.** The single-slot firmware (1.0.4 and later) uses its own bootloader,
+and a firmware update never replaces the bootloader, so a 1.0.3 unit needs
+factory programming to move to it. The SDK's firmware update checks this
+before sending anything and refuses such an image. Once a unit runs the
+single-slot firmware, later updates go over USB through its recovery mode —
+see [CONNECTION.md §6](CONNECTION.md#6-firmware-update-dfu-usb-only).
+
+**Purple LED during a firmware update (Mudra Ultimate 1.0.4).** The LED is
+constant purple once the band accepts the update, **glows** purple while the
+band waits in recovery, and is constant again while the image is uploaded.
 
 **No finger IMU on Mudra Pro** — Mudra Pro firmware has no finger (ring)
 IMU: those pins are used by the SD-card slot. Enabling the finger IMU
@@ -282,7 +294,7 @@ The native `MudraSDK` library ships prebuilt for:
 | Platform | Architectures |
 |---|---|
 | Windows | x64 (64-bit Python required) |
-| macOS | arm64, x86_64 |
+| macOS | arm64, x86_64 (macOS 14 or later) |
 | Linux | x86_64, aarch64 |
 
 See [native_library.md](native_library.md) for how these are built and what

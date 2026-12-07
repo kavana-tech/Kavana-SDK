@@ -24,10 +24,11 @@ IMU_ODR_VALUES = [e.value_int for e in IMUODR]
 PPG_ODR_VALUES = [e.value_int for e in PPGODR]
 IMU_ACC_VALUES = [2, 4, 8, 16]
 IMU_GYR_VALUES = [125, 250, 500, 1000, 2000]
-IMU_BW_VALUES = [2, 4]
-IMU_AVG_VALUES = [1, 2, 4, 8, 16, 32, 64]
 PPG_DEC_VALUES = [1, 2, 4, 8, 16]
 PPG_LOCAL_CHANNELS = [0, 1]  # each PPG sensor's own channels (PPG_H: AFE 0-1, PPG_F: 2-3)
+# Both PPG sensors share one AFE chip, and the device refuses PPG configuration
+# while either streams, so a PPG setting stops (and restarts) both.
+PPG_SENSORS = ["PPG_H", "PPG_F"]
 
 
 def _set_chart_odr(state: DeviceState, panels: List[str], hz: int) -> None:
@@ -77,7 +78,7 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
         if odr is None:
             return
         _set_chart_odr(state, ["EMG"], odr.value_int)
-        state.run_device("EMG_ODR", lambda d: d.set_emg_odr(odr))
+        state.run_reconfigure("EMG_ODR", ["EMG"], lambda d: d.set_emg_odr(odr))
 
     emg_odr.bind("<<ComboboxSelected>>", _set_emg_odr)
 
@@ -89,7 +90,7 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
         res = EmgRes.from_bits(int(emg_res.get()))
         if res is None:
             return
-        state.run_device("EMG_RES", lambda d: d.set_emg_res(res))
+        state.run_reconfigure("EMG_RES", ["EMG"], lambda d: d.set_emg_res(res))
 
     emg_res.bind("<<ComboboxSelected>>", _set_emg_res)
 
@@ -122,14 +123,6 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
         get_gyr = getattr(MudraDevice, f"get_{prefix}_gyr")
         get_acc_res = getattr(MudraDevice, f"get_{prefix}_acc_res")
         get_gyr_res = getattr(MudraDevice, f"get_{prefix}_gyr_res")
-        set_acc_bw = getattr(MudraDevice, f"set_{prefix}_acc_bw")
-        get_acc_bw = getattr(MudraDevice, f"get_{prefix}_acc_bw")
-        set_gyr_bw = getattr(MudraDevice, f"set_{prefix}_gyr_bw")
-        get_gyr_bw = getattr(MudraDevice, f"get_{prefix}_gyr_bw")
-        set_acc_avg = getattr(MudraDevice, f"set_{prefix}_acc_avg")
-        get_acc_avg = getattr(MudraDevice, f"get_{prefix}_acc_avg")
-        set_gyr_avg = getattr(MudraDevice, f"set_{prefix}_gyr_avg")
-        get_gyr_avg = getattr(MudraDevice, f"get_{prefix}_gyr_avg")
 
         sensor_key = "IMU_H" if prefix == "h_imu" else "IMU_F"
         odr_panels = [f"{sensor_key}_ACC", f"{sensor_key}_GYRO"]
@@ -146,7 +139,7 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
             if value is None:
                 return
             _set_chart_odr(state, odr_panels, value.value_int)
-            state.run_device(f"{title}_ODR", lambda d: set_odr(d, value))
+            state.run_reconfigure(f"{title}_ODR", [sensor_key], lambda d: set_odr(d, value))
 
         odr_box.bind("<<ComboboxSelected>>", _set_imu_odr)
 
@@ -155,8 +148,8 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
         acc_box.pack(side=tk.LEFT)
         acc_box.bind(
             "<<ComboboxSelected>>",
-            lambda _evt: state.run_device(
-                f"{title}_ACC", lambda d: set_acc(d, int(acc_box.get()))
+            lambda _evt: state.run_reconfigure(
+                f"{title}_ACC", [sensor_key], lambda d: set_acc(d, int(acc_box.get()))
             ),
         )
 
@@ -165,8 +158,8 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
         gyr_box.pack(side=tk.LEFT)
         gyr_box.bind(
             "<<ComboboxSelected>>",
-            lambda _evt: state.run_device(
-                f"{title}_GYR", lambda d: set_gyr(d, int(gyr_box.get()))
+            lambda _evt: state.run_reconfigure(
+                f"{title}_GYR", [sensor_key], lambda d: set_gyr(d, int(gyr_box.get()))
             ),
         )
 
@@ -181,63 +174,6 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
             get_fn=lambda: state.run_device(f"{title}_GYR_RES?", lambda d: get_gyr_res(d)),
         )
 
-        # BW/AVG aren't part of ImuStatus, so there's no push to show their
-        # current value -- keep Get, but still apply on selection, no Set.
-        mid = config_row(
-            form,
-            "ACC_BW",
-            get_fn=lambda: state.run_device(f"{title}_ACC_BW?", lambda d: get_acc_bw(d)),
-        )
-        acc_bw_box = combo(mid, IMU_BW_VALUES, 2)
-        acc_bw_box.pack(side=tk.LEFT)
-        acc_bw_box.bind(
-            "<<ComboboxSelected>>",
-            lambda _evt: state.run_device(
-                f"{title}_ACC_BW", lambda d: set_acc_bw(d, int(acc_bw_box.get()))
-            ),
-        )
-
-        mid = config_row(
-            form,
-            "GYR_BW",
-            get_fn=lambda: state.run_device(f"{title}_GYR_BW?", lambda d: get_gyr_bw(d)),
-        )
-        gyr_bw_box = combo(mid, IMU_BW_VALUES, 2)
-        gyr_bw_box.pack(side=tk.LEFT)
-        gyr_bw_box.bind(
-            "<<ComboboxSelected>>",
-            lambda _evt: state.run_device(
-                f"{title}_GYR_BW", lambda d: set_gyr_bw(d, int(gyr_bw_box.get()))
-            ),
-        )
-
-        mid = config_row(
-            form,
-            "ACC_AVG",
-            get_fn=lambda: state.run_device(f"{title}_ACC_AVG?", lambda d: get_acc_avg(d)),
-        )
-        acc_avg_box = combo(mid, IMU_AVG_VALUES, 1)
-        acc_avg_box.pack(side=tk.LEFT)
-        acc_avg_box.bind(
-            "<<ComboboxSelected>>",
-            lambda _evt: state.run_device(
-                f"{title}_ACC_AVG", lambda d: set_acc_avg(d, int(acc_avg_box.get()))
-            ),
-        )
-
-        mid = config_row(
-            form,
-            "GYR_AVG",
-            get_fn=lambda: state.run_device(f"{title}_GYR_AVG?", lambda d: get_gyr_avg(d)),
-        )
-        gyr_avg_box = combo(mid, IMU_AVG_VALUES, 1)
-        gyr_avg_box.pack(side=tk.LEFT)
-        gyr_avg_box.bind(
-            "<<ComboboxSelected>>",
-            lambda _evt: state.run_device(
-                f"{title}_GYR_AVG", lambda d: set_gyr_avg(d, int(gyr_avg_box.get()))
-            ),
-        )
 
     _imu_tab("H_IMU", "h_imu")
     _imu_tab("F_IMU", "f_imu")
@@ -264,7 +200,7 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
             form,
             text=(
                 f"{ppg_notes[prefix]} ODR, DEC and PRPCT are shared with the other "
-                "PPG tab (one chip). Config is rejected while PPG_H or PPG_F streams."
+                "PPG tab (one chip). Streaming PPG pauses briefly while a setting is applied."
             ),
             bg=BG_PANEL,
             fg=FG_MUTED,
@@ -308,7 +244,7 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
             _set_chart_odr(
                 state, ["PPG_H_CH0", "PPG_H_CH1", "PPG_F_CH0", "PPG_F_CH1"], odr.value_int
             )
-            state.run_device(f"{title}_ODR", lambda d: set_odr(d, odr))
+            state.run_reconfigure(f"{title}_ODR", PPG_SENSORS, lambda d: set_odr(d, odr))
 
         odr_box.bind("<<ComboboxSelected>>", _set_ppg_odr)
 
@@ -322,7 +258,7 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
         dec_box.pack(side=tk.LEFT)
         dec_box.bind(
             "<<ComboboxSelected>>",
-            lambda _evt: state.run_device(f"{title}_DEC", lambda d: set_dec(d, int(dec_box.get()))),
+            lambda _evt: state.run_reconfigure(f"{title}_DEC", PPG_SENSORS, lambda d: set_dec(d, int(dec_box.get()))),
         )
 
         def _channel_row(label: str, name: str, getter, setter, defaults) -> None:
@@ -344,8 +280,9 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
                 fields.append(e)
             _apply_on_enter(
                 fields,
-                lambda: state.run_device(
+                lambda: state.run_reconfigure(
                     f"{title}_{name}",
+                    PPG_SENSORS,
                     lambda d: setter(d, int(ch_box.get()), *(int(f.get()) for f in fields)),
                 ),
             )
@@ -360,12 +297,12 @@ def build_sensor_config_ui(parent: tk.Widget, state: DeviceState) -> None:
         prpct.pack(side=tk.LEFT)
         _apply_on_enter(
             (prpct,),
-            lambda: state.run_device(f"{title}_PRPCT", lambda d: set_prpct(d, int(prpct.get(), 0))),
+            lambda: state.run_reconfigure(f"{title}_PRPCT", PPG_SENSORS, lambda d: set_prpct(d, int(prpct.get(), 0))),
         )
 
         # Pure action, not a value to apply on change -- keeps its button.
         config_row(
-            form, "CLEAR", set_fn=lambda: state.run_device(f"{title}_CLEAR", lambda d: clear(d))
+            form, "CLEAR", set_fn=lambda: state.run_reconfigure(f"{title}_CLEAR", PPG_SENSORS, lambda d: clear(d))
         )
 
         _channel_row("SRC ch/led/pd", "SRC", get_src, set_src, ppg_src_defaults[prefix])

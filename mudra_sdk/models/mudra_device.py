@@ -78,8 +78,10 @@ _DEVICE_INFO_STRUCT_FMT = "<BBIII"  # tier, valid, now, floor, expires_at (14 by
 # (29-byte payload) without bumping any header/version field -- see
 # mudra_ultimate's bt_command_manager.c BT_SYS_DEVICE_INFO comment ("Pro_SDK
 # must change in lockstep"). Rather than hardcode one width and break the
-# other product, derive it from the frame length actually received.
-_DEVICE_INFO_SERIAL_LEN_MIN = 13
+# other product, derive it from the frame length actually received. Since
+# Ultimate 1.1.0 the field is the serial's actual length with no padding, so
+# an unprovisioned unit's "N/A" arrives as 3 bytes -- hence no lower bound.
+_DEVICE_INFO_SERIAL_LEN_MIN = 0
 _DEVICE_INFO_SERIAL_LEN_MAX = 15
 
 # BT_SYS_VERSION is likewise a bare [0xF0, cmd_id] header (no feature byte) —
@@ -1249,8 +1251,19 @@ class MudraDevice(BLEDevice):
         )
 
     async def apply_license(self, token_hex: str) -> None:
+        """Apply a license token, as hex: 88 bytes (v1, 13-character serial)
+        or 90 bytes (v2, 15-character serial, Mudra Ultimate 1.1.0 and
+        later). The device checks it; the result comes back as a command
+        error, or as a refreshed :meth:`get_license_device_info`.
+
+        Over USB, Mudra Ultimate 1.1.0 answers ``LICENSE`` only once the
+        token is stored, so this waits for that reply (up to 5 s) — a
+        :meth:`get_device_info` right after then sees the new tier."""
         if self.transport == "cdc":
-            await self._cdc_command(self.CMD.systemLicenseSet, token_hex)
+            token = f"{self._cdc_token(self.CMD.systemLicenseSet)} {token_hex}"
+            reply = await mudraModule.Mudra().send_cdc_command(self, token, until="LICENSE", timeout=5.0)
+            if not reply:
+                logger.warning("No LICENSE reply within 5 s; the device may still be applying it")
             return
         await self.send_command(bytes(self.CMD.systemLicenseSet.id) + bytes.fromhex(token_hex))
 
@@ -1336,12 +1349,10 @@ class MudraDevice(BLEDevice):
         await self.send_command(fp.get_paired(self.CMD.hImuOdr))
 
     async def set_h_imu_acc(self, range_g: int) -> None:
-        gyr = (
-            self._h_imu_status.gyro_range_dps.value_int
-            if self._h_imu_status is not None
-            else IMUGyrRange.imuGyrRange500.value_int
-        )
-        self._computation_wrapper.set_parser_imu_h_ranges(range_g, gyr)
+        """The device refuses this while the IMU streams (``ERR_BUSY`` through
+        ``set_on_command_error_received``): disable it, set, re-enable. The
+        parser rescales when the device confirms with its IMU status push, not
+        here -- a refused change must not rescale data still at the old range."""
         if self.transport == "cdc":
             await self._cdc_command(self.CMD.hImuAcc, range_g)
             return
@@ -1354,12 +1365,10 @@ class MudraDevice(BLEDevice):
         await self.send_command(fp.get_paired(self.CMD.hImuAcc))
 
     async def set_h_imu_gyr(self, range_dps: int) -> None:
-        acc = (
-            self._h_imu_status.accel_range_g.value_int
-            if self._h_imu_status is not None
-            else IMUAccRange.imuAccRange4.value_int
-        )
-        self._computation_wrapper.set_parser_imu_h_ranges(acc, range_dps)
+        """The device refuses this while the IMU streams (``ERR_BUSY`` through
+        ``set_on_command_error_received``): disable it, set, re-enable. The
+        parser rescales when the device confirms with its IMU status push, not
+        here -- a refused change must not rescale data still at the old range."""
         if self.transport == "cdc":
             await self._cdc_command(self.CMD.hImuGyr, range_dps)
             return
@@ -1383,54 +1392,6 @@ class MudraDevice(BLEDevice):
             return
         await self.send_command(fp.get_standalone(self.CMD.hImuGyrRes))
 
-    async def set_h_imu_acc_bw(self, divisor: int) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.hImuAccBw, divisor)
-            return
-        await self.send_command(fp.set_u8(self.CMD.hImuAccBw, divisor))
-
-    async def get_h_imu_acc_bw(self) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.hImuAccBw)
-            return
-        await self.send_command(fp.get_paired(self.CMD.hImuAccBw))
-
-    async def set_h_imu_gyr_bw(self, divisor: int) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.hImuGyrBw, divisor)
-            return
-        await self.send_command(fp.set_u8(self.CMD.hImuGyrBw, divisor))
-
-    async def get_h_imu_gyr_bw(self) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.hImuGyrBw)
-            return
-        await self.send_command(fp.get_paired(self.CMD.hImuGyrBw))
-
-    async def set_h_imu_acc_avg(self, samples: int) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.hImuAccAvg, samples)
-            return
-        await self.send_command(fp.set_u8(self.CMD.hImuAccAvg, samples))
-
-    async def get_h_imu_acc_avg(self) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.hImuAccAvg)
-            return
-        await self.send_command(fp.get_paired(self.CMD.hImuAccAvg))
-
-    async def set_h_imu_gyr_avg(self, samples: int) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.hImuGyrAvg, samples)
-            return
-        await self.send_command(fp.set_u8(self.CMD.hImuGyrAvg, samples))
-
-    async def get_h_imu_gyr_avg(self) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.hImuGyrAvg)
-            return
-        await self.send_command(fp.get_paired(self.CMD.hImuGyrAvg))
-
     async def get_h_imu_status(self) -> None:
         if self.transport == "cdc":
             await self._cdc_send(self._cdc_token(self.CMD.hImuStatus))
@@ -1452,12 +1413,10 @@ class MudraDevice(BLEDevice):
         await self.send_command(fp.get_paired(self.CMD.fImuOdr))
 
     async def set_f_imu_acc(self, range_g: int) -> None:
-        gyr = (
-            self._f_imu_status.gyro_range_dps.value_int
-            if self._f_imu_status is not None
-            else IMUGyrRange.imuGyrRange500.value_int
-        )
-        self._computation_wrapper.set_parser_imu_f_ranges(range_g, gyr)
+        """The device refuses this while the IMU streams (``ERR_BUSY`` through
+        ``set_on_command_error_received``): disable it, set, re-enable. The
+        parser rescales when the device confirms with its IMU status push, not
+        here -- a refused change must not rescale data still at the old range."""
         if self.transport == "cdc":
             await self._cdc_command(self.CMD.fImuAcc, range_g)
             return
@@ -1470,12 +1429,10 @@ class MudraDevice(BLEDevice):
         await self.send_command(fp.get_paired(self.CMD.fImuAcc))
 
     async def set_f_imu_gyr(self, range_dps: int) -> None:
-        acc = (
-            self._f_imu_status.accel_range_g.value_int
-            if self._f_imu_status is not None
-            else IMUAccRange.imuAccRange4.value_int
-        )
-        self._computation_wrapper.set_parser_imu_f_ranges(acc, range_dps)
+        """The device refuses this while the IMU streams (``ERR_BUSY`` through
+        ``set_on_command_error_received``): disable it, set, re-enable. The
+        parser rescales when the device confirms with its IMU status push, not
+        here -- a refused change must not rescale data still at the old range."""
         if self.transport == "cdc":
             await self._cdc_command(self.CMD.fImuGyr, range_dps)
             return
@@ -1498,54 +1455,6 @@ class MudraDevice(BLEDevice):
             await self._cdc_command(self.CMD.fImuGyrRes)
             return
         await self.send_command(fp.get_standalone(self.CMD.fImuGyrRes))
-
-    async def set_f_imu_acc_bw(self, divisor: int) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.fImuAccBw, divisor)
-            return
-        await self.send_command(fp.set_u8(self.CMD.fImuAccBw, divisor))
-
-    async def get_f_imu_acc_bw(self) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.fImuAccBw)
-            return
-        await self.send_command(fp.get_paired(self.CMD.fImuAccBw))
-
-    async def set_f_imu_gyr_bw(self, divisor: int) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.fImuGyrBw, divisor)
-            return
-        await self.send_command(fp.set_u8(self.CMD.fImuGyrBw, divisor))
-
-    async def get_f_imu_gyr_bw(self) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.fImuGyrBw)
-            return
-        await self.send_command(fp.get_paired(self.CMD.fImuGyrBw))
-
-    async def set_f_imu_acc_avg(self, samples: int) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.fImuAccAvg, samples)
-            return
-        await self.send_command(fp.set_u8(self.CMD.fImuAccAvg, samples))
-
-    async def get_f_imu_acc_avg(self) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.fImuAccAvg)
-            return
-        await self.send_command(fp.get_paired(self.CMD.fImuAccAvg))
-
-    async def set_f_imu_gyr_avg(self, samples: int) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.fImuGyrAvg, samples)
-            return
-        await self.send_command(fp.set_u8(self.CMD.fImuGyrAvg, samples))
-
-    async def get_f_imu_gyr_avg(self) -> None:
-        if self.transport == "cdc":
-            await self._cdc_command(self.CMD.fImuGyrAvg)
-            return
-        await self.send_command(fp.get_paired(self.CMD.fImuGyrAvg))
 
     async def get_f_imu_status(self) -> None:
         if self.transport == "cdc":

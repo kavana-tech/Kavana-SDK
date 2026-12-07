@@ -82,10 +82,6 @@ namespace Mudra::Computation::Ultimate
     constexpr uint8_t BT_H_IMU_GYR     = 0x03;
     constexpr uint8_t BT_H_IMU_ACC_RES = 0x04;
     constexpr uint8_t BT_H_IMU_GYR_RES = 0x05;
-    constexpr uint8_t BT_H_IMU_ACC_BW  = 0x06;
-    constexpr uint8_t BT_H_IMU_GYR_BW  = 0x07;
-    constexpr uint8_t BT_H_IMU_ACC_AVG = 0x08;
-    constexpr uint8_t BT_H_IMU_GYR_AVG = 0x09;
     constexpr uint8_t BT_H_IMU_STATUS  = 0x0a;
     constexpr uint8_t BT_H_IMU_TEST_MODE = 0x0b; /* action STOP|START: accel-x counter + start/stop */
 
@@ -97,10 +93,6 @@ namespace Mudra::Computation::Ultimate
     constexpr uint8_t BT_F_IMU_GYR     = 0x03;
     constexpr uint8_t BT_F_IMU_ACC_RES = 0x04;
     constexpr uint8_t BT_F_IMU_GYR_RES = 0x05;
-    constexpr uint8_t BT_F_IMU_ACC_BW  = 0x06;
-    constexpr uint8_t BT_F_IMU_GYR_BW  = 0x07;
-    constexpr uint8_t BT_F_IMU_ACC_AVG = 0x08;
-    constexpr uint8_t BT_F_IMU_GYR_AVG = 0x09;
     constexpr uint8_t BT_F_IMU_STATUS  = 0x0a;
     constexpr uint8_t BT_F_IMU_TEST_MODE = 0x0b;
 
@@ -203,10 +195,6 @@ namespace Mudra::Computation::Ultimate
             H_IMU_GYR,           /* [BT_CMD_H_IMU, BT_H_IMU_GYR, 0x00, 0x00, 0x00] */
             H_IMU_ACC_RES,       /* [BT_CMD_H_IMU, BT_H_IMU_ACC_RES] */
             H_IMU_GYR_RES,       /* [BT_CMD_H_IMU, BT_H_IMU_GYR_RES] */
-            H_IMU_ACC_BW,        /* [BT_CMD_H_IMU, BT_H_IMU_ACC_BW, 0x00, 0x00] */
-            H_IMU_GYR_BW,        /* [BT_CMD_H_IMU, BT_H_IMU_GYR_BW, 0x00, 0x00] */
-            H_IMU_ACC_AVG,       /* [BT_CMD_H_IMU, BT_H_IMU_ACC_AVG, 0x00, 0x00] */
-            H_IMU_GYR_AVG,       /* [BT_CMD_H_IMU, BT_H_IMU_GYR_AVG, 0x00, 0x00] */
             H_IMU_STATUS,        /* [BT_CMD_H_IMU, BT_H_IMU_STATUS] */
 
             /* Finger IMU */
@@ -216,10 +204,6 @@ namespace Mudra::Computation::Ultimate
             F_IMU_GYR,
             F_IMU_ACC_RES,
             F_IMU_GYR_RES,
-            F_IMU_ACC_BW,
-            F_IMU_GYR_BW,
-            F_IMU_ACC_AVG,
-            F_IMU_GYR_AVG,
             F_IMU_STATUS,        /* [BT_CMD_F_IMU, BT_F_IMU_STATUS] */
 
             /* Hand PPG (renamed in place from PPG — ordinals unchanged) */
@@ -330,10 +314,6 @@ namespace Mudra::Computation::Ultimate
                 case FirmwareCommand::H_IMU_GYR:     return { BT_CMD_H_IMU, BT_H_IMU_GYR, 0x00, 0x00, 0x00 };
                 case FirmwareCommand::H_IMU_ACC_RES: return { BT_CMD_H_IMU, BT_H_IMU_ACC_RES };
                 case FirmwareCommand::H_IMU_GYR_RES: return { BT_CMD_H_IMU, BT_H_IMU_GYR_RES };
-                case FirmwareCommand::H_IMU_ACC_BW:  return { BT_CMD_H_IMU, BT_H_IMU_ACC_BW, 0x00, 0x00 };
-                case FirmwareCommand::H_IMU_GYR_BW:  return { BT_CMD_H_IMU, BT_H_IMU_GYR_BW, 0x00, 0x00 };
-                case FirmwareCommand::H_IMU_ACC_AVG: return { BT_CMD_H_IMU, BT_H_IMU_ACC_AVG, 0x00, 0x00 };
-                case FirmwareCommand::H_IMU_GYR_AVG: return { BT_CMD_H_IMU, BT_H_IMU_GYR_AVG, 0x00, 0x00 };
                 case FirmwareCommand::H_IMU_STATUS:  return { BT_CMD_H_IMU, BT_H_IMU_STATUS };
 
                 /* Finger IMU */
@@ -343,10 +323,6 @@ namespace Mudra::Computation::Ultimate
                 case FirmwareCommand::F_IMU_GYR:     return { BT_CMD_F_IMU, BT_F_IMU_GYR, 0x00, 0x00, 0x00 };
                 case FirmwareCommand::F_IMU_ACC_RES: return { BT_CMD_F_IMU, BT_F_IMU_ACC_RES };
                 case FirmwareCommand::F_IMU_GYR_RES: return { BT_CMD_F_IMU, BT_F_IMU_GYR_RES };
-                case FirmwareCommand::F_IMU_ACC_BW:  return { BT_CMD_F_IMU, BT_F_IMU_ACC_BW, 0x00, 0x00 };
-                case FirmwareCommand::F_IMU_GYR_BW:  return { BT_CMD_F_IMU, BT_F_IMU_GYR_BW, 0x00, 0x00 };
-                case FirmwareCommand::F_IMU_ACC_AVG: return { BT_CMD_F_IMU, BT_F_IMU_ACC_AVG, 0x00, 0x00 };
-                case FirmwareCommand::F_IMU_GYR_AVG: return { BT_CMD_F_IMU, BT_F_IMU_GYR_AVG, 0x00, 0x00 };
                 case FirmwareCommand::F_IMU_STATUS:  return { BT_CMD_F_IMU, BT_F_IMU_STATUS };
 
                 /* Hand PPG */
