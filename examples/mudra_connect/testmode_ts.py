@@ -15,7 +15,8 @@ The SDK is unchanged, so both arrive as the scaled floats of a normal
 scale is a power of two, or the float32 constant the native library itself
 multiplied by) and rebuilds each full timestamp from the callback's
 ``timestamp`` -- the section's 64-bit trailer, which is one sample's own
-timestamp: the newest one on Mudra Ultimate, the oldest one on Mudra Pro.
+timestamp: the oldest one on Mudra Pro and on Mudra Ultimate 1.0.4+ (single-slot
+line), the newest one on Ultimate up to 1.0.3 and on the 1.1.0 line.
 That sample's channel-1 value must equal the trailer's low bits; a section
 where neither end matches is not test-mode data (e.g. the first ones before
 test mode was armed, or stock firmware) and is dropped. The rest are unwrapped
@@ -64,7 +65,8 @@ class TestModeDecoder:
             else _PPG_CANDIDATES
         )
         # Anchor: which sample the section trailer stamps -- the newest (-1,
-        # Mudra Ultimate) or the oldest (0, Mudra Pro).
+        # Mudra Ultimate up to 1.0.3 and the 1.1.0 line) or the oldest (0,
+        # Mudra Pro, Ultimate 1.0.4+). Both are tried; the trailer check picks.
         self._candidates = [(per_count, bits, anchor) for anchor in (-1, 0) for per_count, bits in scales]
         self._last_match: Optional[Tuple[float, int, int]] = None
         self.rejected_sections = 0

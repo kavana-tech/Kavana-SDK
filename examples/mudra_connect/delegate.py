@@ -39,8 +39,23 @@ class ConnectAppDelegate(MudraDelegate):
         logger.info(f"Disconnected: {device.name}")
         post_device_state(self._state, device, "idle")
         assert self._state.post_ui is not None
-        self._state.post_ui(lambda: close_device_window(self._state, device))
-        self._post_status(f"Disconnected: {device.name or device.address}")
+        name = device.name or device.address
+
+        def _close() -> None:
+            window = self._state.device_windows.get(device.address)
+            if window is not None and window.dfu_busy:
+                # A single-slot band restarts into its bootloader mid-update,
+                # which drops its USB link by design. Keep the window -- and
+                # the update's progress bar -- until the update ends.
+                window.dfu_closing = True
+                if self._state.set_status is not None:
+                    self._state.set_status(f"Updating {name}: band restarted into its bootloader")
+                return
+            close_device_window(self._state, device)
+            if self._state.set_status is not None:
+                self._state.set_status(f"Disconnected: {name}")
+
+        self._state.post_ui(_close)
 
     def on_mudra_device_disconnecting(self, device: MudraDevice) -> None:
         logger.info(f"Disconnecting: {device.name}")

@@ -8,7 +8,10 @@ namespace Mudra
 		 * BLE/USB DATA section (same shape on both transports):
 		 *   [id:1][len:2 LE][payload:len][ts:8 LE]
 		 * len = payload bytes; sample count = len / sample_size.
-		 * ts  = last sample's ts_cyc (not send time).
+		 * ts  = ONE sample's own ts_cyc (not send time): the FIRST sample's on
+		 *       Mudra Ultimate 1.0.4+ (single-slot line) and on Mudra Pro; the
+		 *       LAST sample's on Ultimate up to 1.0.3 and on the 1.1.0 line.
+		 *       The wire format is the same, so only the firmware tells.
 		 */
 		constexpr unsigned char DATA_HEADER_EMG   = 0x10;
 		constexpr unsigned char DATA_HEADER_IMU_H = 0x20;

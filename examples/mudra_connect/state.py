@@ -54,6 +54,12 @@ class AppState:
     ble_scan_btn: Optional[ttk.Button] = None
     cdc_scan_btn: Optional[ttk.Button] = None
 
+    # Bands waiting in the single-slot loader's USB recovery, one card each in
+    # the device list while the CDC scan runs (recovery.py), keyed by port.
+    recovery_rows: Dict[str, dict] = field(default_factory=dict)
+    recovery_watching: bool = False
+    recovery_busy: bool = False
+
     # Status label (main window's bottom bar)
     status_label: Optional[tk.Label] = None
 
@@ -138,6 +144,10 @@ class DeviceState:
     dfu_status_label: Optional[tk.Label] = None
     dfu_progress: Optional[ttk.Progressbar] = None
     dfu_busy: bool = False
+    # The device dropped off USB while its update ran (a single-slot band
+    # restarts into its bootloader by design). The window stays open so the
+    # update's progress stays visible; panels/dfu.py closes it on success.
+    dfu_closing: bool = False
 
     # Recording widgets / vars (SD card — panels/recording.py)
     record_status_label: Optional[tk.Label] = None
@@ -219,6 +229,15 @@ class DeviceState:
         if info is not None and info["state"] != "connected":
             return None
         return self.device
+
+    def run_reconfigure(self, label: str, sensors, coro_fn: Callable) -> None:
+        """run_device for a sensor setting: `sensors` that are streaming are
+        stopped around it, since the device refuses configuration while a
+        sensor runs (sensors.reconfigure)."""
+        # Imported here: sensors imports this module.
+        from .sensors import reconfigure
+
+        self.run_device(label, lambda d: reconfigure(self, d, sensors, coro_fn))
 
     def run_device(self, label: str, coro_fn: Callable) -> None:
         device = self.connected_device()

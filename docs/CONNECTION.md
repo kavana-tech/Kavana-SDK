@@ -202,8 +202,8 @@ await device.set_on_license_device_info_received(
 )
 await device.get_device_info()   # -> LicenseDeviceInfo via the callback above (BLE + CDC)
 
-await device.apply_license("<88-byte token as hex>")   # set directly, bypassing auth.py
-await device.clear_license()                            # drop to FREE
+await device.apply_license("<token as hex>")   # set directly, bypassing auth.py
+await device.clear_license()                   # drop to FREE
 ```
 
 `LicenseDeviceInfo` fields: `tier` (a `LicenseTier` enum — `FREE`/`PLUS`/
@@ -213,13 +213,20 @@ await device.clear_license()                            # drop to FREE
 CDC, and the reply decodes into `LicenseDeviceInfo` on both. The last one
 received is also cached in `device.get_license_device_info()`.
 
+A token is 88 bytes for a 13-character serial, or 90 bytes for a
+15-character one; Mudra Ultimate accepts the 90-byte kind from firmware
+1.0.4 on (and on the 1.1.0 line). `serial` holds whichever length the
+device reports. Over USB, `apply_license()` returns once the device has
+answered (up to 5 s), so a `get_device_info()` right after it reads the new
+tier.
+
 ## 6. Firmware update (DFU, USB only)
 
 ```python
 from mudra_sdk.service import DfuError, DfuStage
 
 def on_stage(stage: str) -> None:
-    print(stage)   # one of DfuStage.CONNECT / UPLOAD / MARK / RESET / DONE
+    print(stage)   # DfuStage.CONNECT / CHECK / RECOVERY / UPLOAD / MARK / RESET / DONE
 
 def on_progress(offset: int, total: int) -> None:
     print(f"{offset}/{total} bytes")
@@ -247,20 +254,77 @@ except RuntimeError as e:                    # no CDC identity, or no SMP port f
   separate from `CONFIG`/`DATA`, confirmed with an MCUmgr echo round-trip) —
   if no such port exists, `start_dfu()` raises `RuntimeError` with a message
   to that effect.
-- **Flow**: connect to the SMP port → upload the signed image → mark it
+- **Flow on two-slot firmware** (Mudra Pro, Mudra Ultimate 1.0.3 and the 1.1.0
+  line): connect to the SMP port → check the image fits the device (see
+  below) → upload the signed image → mark it
   pending (test-swap, not confirmed) → reset. MCUboot swaps and boots the new
   image on its own after reset — there is no device-side "update complete"
   push, so reconnect afterward to confirm the new version actually landed.
   `start_dfu()` returns the *staged* image's version string, not a
   post-reboot confirmation.
+- **Flow on single-slot firmware** (Mudra Ultimate 1.0.4 and later on the
+  single-slot line): the running firmware can't receive an image, so after
+  the check `start_dfu()` restarts the band into its bootloader's USB recovery
+  (stage `"recovery"`). The band drops off USB — `on_mudra_device_disconnected`
+  fires, which is expected — and comes back as a single port named
+  **"Mudra Ultimate Recovery"** (USB `1915:8523`). The SDK waits for it (up to
+  30 s), uploads the image there and resets; the bootloader checks the image
+  and boots it. The band's LED tells the stages apart: constant purple once
+  the band accepts the restart, glowing purple while it waits in recovery,
+  constant purple while the image is written.
+  The upload **overwrites the running image in place**: there is
+  no fallback copy and no revert. If the update is interrupted, the band stays
+  in recovery with no running firmware — run the update again to resume (see
+  `start_recovery_dfu` below). Only one band may be in recovery at a time,
+  since the SDK can't tell recovery ports apart.
+- **The image must fit the device's bootloader.** Mudra Ultimate exists with
+  three bootloader layouts — the original two-slot one (1.0.3), the
+  single-slot one (1.0.4 and later) and the 1.1.0 line's `mudra-loader-2` —
+  and a firmware update never replaces the bootloader. Before sending
+  anything, `start_dfu()` reads the image's signed marker and asks the running
+  firmware which bootloader it has, then refuses (`DfuError` at stage
+  `"check"`, with the reason in `.message`):
+  - a single-slot image (marker `map=single-1792k-s20k`) for a band with a
+    two-slot bootloader, and anything else for a single-slot band;
+  - a 1.1.0-line image for a device that still has the old bootloader
+    (any device running Ultimate 1.0.3). Such a device can't be brought to
+    1.1.0 over USB; it needs factory programming;
+  - an older image (1.0.3) for a device that has the 1.1.0 bootloader;
+  - an image whose product, flash layout or radio differs from what the
+    running firmware reports — for example a Wi-Fi image on a BLE band, or a
+    Mudra Ultimate image on a Mudra Pro.
+
+  Moving a band between bootloader layouts needs factory programming
+  (J-Link). Images and devices from before these markers existed (Mudra Pro,
+  and Mudra Ultimate 1.0.3) carry none and update as before. A file that
+  isn't a signed firmware image fails here too, before the SMP port is
+  opened.
+- **Resuming an interrupted single-slot update.** A band left in recovery has
+  no running firmware, so there's nothing to scan or connect to. Upload to it
+  directly:
+
+  ```python
+  from mudra_sdk.models.mudra import Mudra
+
+  if Mudra.recovery_ports():                 # a band is waiting in recovery
+      version = await Mudra().start_recovery_dfu("app_flpr.signed.bin",
+                                                 on_progress=on_progress)
+  ```
+
+  `device.start_dfu(...)` does the same on its own when the device's SMP port
+  is gone but a recovery port is present. Only single-slot images are
+  accepted there. If the cable was unplugged and replugged while the band
+  was in recovery and `Mudra.recovery_ports()` stays empty, reset the band:
+  the bootloader's USB may not reconnect after an unplug.
 - **`on_stage`/`on_progress` are both optional** and fire synchronously from
   inside the coroutine (not through the global `MudraDelegate` or a
   `set_on_*` callback) — `on_stage(stage: str)` with one of `DfuStage.CONNECT`
-  / `.UPLOAD` / `.MARK` / `.RESET` / `.DONE`; `on_progress(offset: int, total:
+  / `.CHECK` / `.RECOVERY` (single-slot only) / `.UPLOAD` / `.MARK` (two-slot
+  only) / `.RESET` / `.DONE`; `on_progress(offset: int, total:
   int)` fires repeatedly during `.UPLOAD` only.
 - **Errors**: a missing CDC identity or missing SMP port raises plain
   `RuntimeError`; anything that fails after the SMP port is found (connect,
-  upload, mark, reset) raises `DfuError` (from `mudra_sdk.service`), whose
+  check, recovery, upload, mark, reset) raises `DfuError` (from `mudra_sdk.service`), whose
   `.stage`/`.message` attributes identify which step failed. `DfuError` is a
   subclass of `RuntimeError`, so catch it first (as above). A bad firmware
   path raises `FileNotFoundError`/`OSError` before anything is sent.

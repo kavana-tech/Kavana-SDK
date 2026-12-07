@@ -2,6 +2,122 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
+### Changed
+
+- Supported Mudra Pro firmware is now **2.0.2.7** — see [Firmware compatibility](docs/supported_devices.md#firmware-compatibility).
+- Supported Mudra Ultimate firmware is now **1.0.4.1** — see [Firmware compatibility](docs/supported_devices.md#firmware-compatibility).
+  It's the 1.0.3 firmware with fixes (EMG/IMU/PPG data integrity, data-ready
+  timestamps, v2 licenses for 15-character serials, BLE streaming) on a new
+  single-slot flash layout. A unit on 1.0.3 can't be updated to it over USB
+  (new bootloader); it needs factory programming. The SDK refuses that
+  update (see Added). Its LED is purple during a firmware update: constant
+  once the band accepts the update, glowing while it waits in recovery,
+  constant while the image is uploaded.
+
+### Removed
+
+- IMU bandwidth and averaging controls, on both Mudra Pro and Mudra Ultimate:
+  `set_/get_h_imu_acc_bw`, `_gyr_bw`, `_acc_avg`, `_gyr_avg` and their
+  `f_imu` twins, the matching `ProFirmwareCommand` / `UltimateFirmwareCommand`
+  members and `BtCmdHIMU` / `BtCmdFIMU` values, and the ACC_BW / GYR_BW /
+  ACC_AVG / GYR_AVG rows in Mudra Connect's IMU tabs. The firmware no longer
+  has these commands; the IMU runs at the sensor's defaults. The other
+  commands keep their numbers.
+
+### Added
+
+- Mudra Connect's Firmware Update tab handles single-slot bands: the device
+  window and its progress bar stay open while the band restarts into its
+  USB recovery (the device shows as disconnected), the window closes a few
+  seconds after a successful update, and Start Update works with no
+  connected device when a band is waiting in recovery.
+- Mudra Connect shows a band waiting in recovery (an interrupted single-slot
+  update) during a CDC scan: a "Mudra Ultimate Recovery" card in the device
+  list with an Update Firmware button, so the update can be resumed after
+  the device window is gone or the app was restarted.
+- Firmware update for Mudra Ultimate's single-slot firmware (1.0.4 and later
+  on that line), which can't receive an image while running. `start_dfu()`
+  detects it, restarts the band into its bootloader's USB recovery (new stage
+  `DfuStage.RECOVERY`; the band reappears as "Mudra Ultimate Recovery",
+  USB `1915:8523`) and uploads there. An interrupted update leaves the band
+  in recovery; `Mudra().start_recovery_dfu(path)` (or `start_dfu()` again)
+  resumes it, and `Mudra.recovery_ports()` lists bands waiting there. The
+  pre-upload check knows the single-slot marker (`map=single-1792k-s20k`)
+  and refuses a single-slot image on a two-slot band and vice versa.
+- Firmware update checks the image against the device before sending
+  anything (new stage `DfuStage.CHECK`, `"check"`). A firmware update can't
+  replace a bootloader, so `start_dfu()` refuses with `DfuError` at `check`
+  an image built for another Mudra Ultimate bootloader layout (the 1.0.3
+  two-slot one, the single-slot one, the 1.1.0 line's `mudra-loader-2`),
+  an image for another product or radio (e.g. Wi-Fi on a BLE band), or a
+  file that isn't a signed image. Mudra Pro and Ultimate 1.0.3 images and
+  devices carry no marker and update as before.
+
+### Fixed
+
+- The macOS native libraries weren't built: GitHub retired the `macos-14`
+  runner image the build used. The build now runs on `macos-latest` and
+  still targets macOS 14 and later, as before.
+- The native library didn't build with newer GCC (the Linux CI runner's):
+  `json11.cpp` used `uint8_t` without `#include <cstdint>`, which older
+  compilers pulled in through other headers.
+- IMU data was scaled for the wrong range after a refused range change:
+  `set_h_imu_acc`/`set_h_imu_gyr`/`set_f_imu_acc`/`set_f_imu_gyr` switched the
+  SDK's g/dps scaling before sending the command, but the device refuses a
+  range change while the IMU streams (`ERR_BUSY`) and keeps its old range, so
+  e.g. a band at rest on 4 g read 4 g instead of 1 g after asking for 16 g.
+  The scaling now follows the IMU status the device pushes once a change is
+  applied.
+- Mudra Connect: changing a sensor setting on the Config tab while that
+  sensor streamed did nothing (the device refuses configuration while a
+  sensor runs, and the refusal wasn't shown). The app now stops the stream,
+  applies the setting and restarts it — both PPG streams for a PPG setting,
+  since they share one chip. The charts keep their history.
+- A CDC scan that ran while a device was connected over USB probed that
+  device's ports again. The second open of its DATA port made the live
+  reader fail ("multiple access on port?"), which looked like a USB drop
+  and disconnected the device. Connected devices are now skipped.
+- License/device info over USB on newer Mudra Ultimate firmware (1.0.4+ and
+  the 1.1.0 line): its `DEVICE_INFO?` reply gained `lic_ver=` (and on 1.1.0
+  `loader=`) fields, so the line no longer matched
+  and `set_on_license_device_info_received` never fired over USB. Every extra
+  `key=value` field is now accepted, and a 15-character serial is kept whole
+  instead of being cut to 13.
+- License/device info over BLE for Mudra Ultimate units with a
+  15-character serial, and for unprovisioned units on newer firmware: the SDK only
+  recognised a 29-byte reply (13-character serial), so a 31-byte one was
+  taken for a ping reply and `set_on_license_device_info_received` never
+  fired (Mudra Connect showed "License —"). Replies of 19 (`N/A`), 29 and 31
+  bytes are now all decoded.
+- `LICENSE ERROR persist` over USB (the token was valid but the device
+  could not store it) is reported as `ERR_INTERNAL`, as BLE reports it.
+- USB command replies that arrive late or in pieces (Mudra Ultimate's 1.1.0
+  line runs commands on a work queue of its own): the SDK now reads each
+  reply until its line is complete (up to 1 s) instead of taking whatever
+  had arrived 0.1 s after sending, which could cut a reply in two.
+  `apply_license()` over USB waits (up to 5 s) for the `LICENSE` reply,
+  which that firmware sends only once the token is stored, so the
+  `get_device_info()` that follows sees the new tier.
+  `Mudra().send_cdc_command()` now returns the reply line and takes
+  `until=`/`timeout=` for such replies.
+
+### Documentation
+
+- A package's `timestamp` is its **first** sample's on Mudra Pro and on
+  Mudra Ultimate 1.0.4+ (the supported firmware), and its **last** sample's on
+  older Ultimate firmware (up to 1.0.3, and the 1.1.0 line); `data_format.md`
+  and `LSL.md` say so. The LSL bridge assumes the first sample. Mudra
+  Connect's test-mode timing decoder already accepts either.
+- Customer-facing release notes for every release (0.4.4 to 0.7.0), one page
+  per version in `docs/release_notes/`. Each describes everything the
+  version supports (devices and firmware, sensors, license tiers,
+  transports, host platforms, functions), then its new features, bug fixes
+  and breaking changes. They're on the docs site under **What's new**
+  (current release, plus **History** with every version), and are the text
+  of each GitHub release.
+
 ## [0.6.0] - 2026-11-08
 
 ### Added

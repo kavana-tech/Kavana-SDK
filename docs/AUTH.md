@@ -83,8 +83,8 @@ await device.set_on_license_device_info_received(
 )
 await device.get_device_info()   # -> LicenseDeviceInfo via the callback above (BLE + CDC)
 
-await device.apply_license("<88-byte token as hex>")   # set directly, bypassing auth.py
-await device.clear_license()                            # drop to FREE
+await device.apply_license("<token as hex>")   # set directly, bypassing auth.py
+await device.clear_license()                   # drop to FREE
 ```
 
 `LicenseDeviceInfo` fields: `tier` (a `LicenseTier` enum — `FREE`/`PLUS`/
@@ -93,6 +93,13 @@ seconds, anti-rollback bookkeeping), `serial` (str).
 `get_device_info()` / `apply_license()` / `clear_license()` work on both BLE
 and CDC, including decoding the reply into `LicenseDeviceInfo`. The last
 reply is cached in `device.get_license_device_info()`.
+
+A token is 88 bytes for a 13-character serial, or 90 bytes for a
+15-character one; Mudra Ultimate accepts the 90-byte kind from firmware
+1.0.4 on (and on the 1.1.0 line). `serial` holds whichever length the
+device reports. Over USB, `apply_license()` returns once the device has
+answered (up to 5 s), so a `get_device_info()` right after it reads the new
+tier.
 
 ## Keeping a license alive: `LicenseManager`
 

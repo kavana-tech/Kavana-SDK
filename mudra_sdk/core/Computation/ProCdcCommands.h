@@ -100,10 +100,6 @@ namespace Mudra::Computation::Pro
                 case FirmwareCommand::H_IMU_GYR:       return "H_IMU_GYR";
                 case FirmwareCommand::H_IMU_ACC_RES:   return "H_IMU_ACC_RES";
                 case FirmwareCommand::H_IMU_GYR_RES:   return "H_IMU_GYR_RES";
-                case FirmwareCommand::H_IMU_ACC_BW:    return "H_IMU_ACC_BW";
-                case FirmwareCommand::H_IMU_GYR_BW:    return "H_IMU_GYR_BW";
-                case FirmwareCommand::H_IMU_ACC_AVG:   return "H_IMU_ACC_AVG";
-                case FirmwareCommand::H_IMU_GYR_AVG:   return "H_IMU_GYR_AVG";
                 case FirmwareCommand::H_IMU_STATUS:    return "H_IMU?";           /* not "H_IMU_STATUS?" */
                 case FirmwareCommand::H_IMU_TEST_MODE: return "H_IMU_TESTMODE";   /* not "H_IMU_TEST_MODE" */
 
@@ -114,10 +110,6 @@ namespace Mudra::Computation::Pro
                 case FirmwareCommand::F_IMU_GYR:       return "F_IMU_GYR";
                 case FirmwareCommand::F_IMU_ACC_RES:   return "F_IMU_ACC_RES";
                 case FirmwareCommand::F_IMU_GYR_RES:   return "F_IMU_GYR_RES";
-                case FirmwareCommand::F_IMU_ACC_BW:    return "F_IMU_ACC_BW";
-                case FirmwareCommand::F_IMU_GYR_BW:    return "F_IMU_GYR_BW";
-                case FirmwareCommand::F_IMU_ACC_AVG:   return "F_IMU_ACC_AVG";
-                case FirmwareCommand::F_IMU_GYR_AVG:   return "F_IMU_GYR_AVG";
                 case FirmwareCommand::F_IMU_STATUS:    return "F_IMU?";           /* not "F_IMU_STATUS?" */
                 case FirmwareCommand::F_IMU_TEST_MODE: return "F_IMU_TESTMODE";   /* not "F_IMU_TEST_MODE" */
 
