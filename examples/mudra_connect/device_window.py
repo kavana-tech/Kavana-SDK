@@ -17,6 +17,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from mudra_sdk import __version__ as SDK_VERSION
+from mudra_sdk.models.enums import MudraModel
 from mudra_sdk.models.mudra_device import MudraDevice
 from mudra_sdk.logging_config import get_logger
 
@@ -26,7 +27,9 @@ from .panels import packet_loss, sensor_test
 from .panels.command import build_command_ui
 from .panels.dfu import build_dfu_ui
 from .panels.ping import build_ping_ui
+from .panels.ship import build_ship_ui
 from .panels.sensor_test import build_sensor_test_ui
+from .panels.wifi import POLL_MS as WIFI_POLL_MS, build_wifi_ui
 from .recording_tab import build_recording_tab
 from .sensors import build_streams_panel
 from .state import AppState, DeviceState
@@ -196,12 +199,15 @@ def _build_window(window: tk.Toplevel, state: DeviceState) -> None:
     ping_tab = tk.Frame(notebook, bg=BG_PANEL)
     advanced_tab = tk.Frame(notebook, bg=BG_PANEL)
     dfu_tab = tk.Frame(notebook, bg=BG_PANEL)
+    wifi_tab = tk.Frame(notebook, bg=BG_PANEL) if state.device.model == MudraModel.ULTIMATE else None
     notebook.add(explorer_tab, text="Explorer")
     notebook.add(recording_tab, text="Recording")
     notebook.add(sensor_test_tab, text="Sensor Test")
     notebook.add(ping_tab, text="Ping")
     notebook.add(advanced_tab, text="Advanced")
     notebook.add(dfu_tab, text="Firmware Update")
+    if wifi_tab is not None:
+        notebook.add(wifi_tab, text="Wi-Fi")
 
     build_streams_panel(explorer_tab, state)
     build_recording_tab(recording_tab, state)
@@ -211,8 +217,21 @@ def _build_window(window: tk.Toplevel, state: DeviceState) -> None:
     advanced_wrap = tk.Frame(advanced_tab, bg=BG_PANEL, padx=px(8), pady=px(8))
     advanced_wrap.pack(fill=tk.BOTH, expand=True)
     build_command_ui(advanced_wrap, state)
+    build_ship_ui(advanced_wrap, state)  # Mudra Ultimate on USB or BLE only
 
     build_dfu_ui(dfu_tab, state)
+    if wifi_tab is not None:
+        _schedule_wifi_poll(state, build_wifi_ui(wifi_tab, state))
+
+
+def _schedule_wifi_poll(state: DeviceState, poll) -> None:
+    """Wi-Fi tab status loop (Mudra Ultimate). Stops once the window closes."""
+    if poll is None or not _window_alive(state):
+        return
+    poll()
+    root = state.app.root
+    if root is not None and root.winfo_exists():
+        root.after(WIFI_POLL_MS, lambda: _schedule_wifi_poll(state, poll))
 
 
 def _schedule_chart_refresh(state: DeviceState) -> None:

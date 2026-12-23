@@ -285,7 +285,8 @@ class ComputationWrapper:
     def get_ultimate_cdc_command_token(command: int, enable: bool = True) -> str:
         """ASCII CDC token for `command` (an UltimateFirmwareCommand ordinal),
         or "" if it has no CDC equivalent. `enable` only matters for the 6
-        ENABLE_* (power) commands. See Computation/UltimateCdcCommands.h."""
+        ENABLE_* (power) commands and SYSTEM_SHIP (SHIP / SHIP_CANCEL). See
+        Computation/UltimateCdcCommands.h."""
         ComputationWrapper._ensure_native_lib_loaded()
         ComputationWrapper._initialize_native_lib()
         buf = ComputationWrapper._native_lib.get_ultimate_cdc_command_token(c_int32(command), ctypes.c_bool(enable))

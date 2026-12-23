@@ -13,6 +13,7 @@ the remaining time gets short, so that never happens mid-session.
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import TYPE_CHECKING, Optional
 
 from ..logging_config import get_logger
@@ -34,6 +35,12 @@ class LicenseManager:
     #: Renew as soon as the device reports less than this many seconds left
     #: (expires_at - now) on an otherwise-valid license.
     DEFAULT_RENEW_THRESHOLD_S: float = 7 * 60
+    #: Minimum gap between two renewal attempts, in seconds. A renewal that
+    #: the device refuses (e.g. a `bind` failure) leaves the old token in
+    #: place, and the DEVICE_INFO re-query that follows every attempt would
+    #: otherwise start the next one immediately, hammering the server until
+    #: the old token expires.
+    RENEW_RETRY_INTERVAL_S: float = 60
 
     def __init__(
         self,
@@ -45,6 +52,8 @@ class LicenseManager:
         self._check_interval_s = check_interval_s
         self._renew_threshold_s = renew_threshold_s
         self._task: Optional[asyncio.Task] = None
+        self._renew_task: Optional[asyncio.Task] = None
+        self._last_renew_at: Optional[float] = None  # time.monotonic()
 
     def start(self) -> None:
         """Idempotent -- safe to call on every connect even if a previous
@@ -96,12 +105,19 @@ class LicenseManager:
         if not info.valid:
             return
         remaining = info.expires_at - info.now
-        if remaining < self._renew_threshold_s:
-            logger.info(
-                f"expires in {remaining}s "
-                f"(< {self._renew_threshold_s}s) — renewing"
-            )
-            asyncio.create_task(self._renew())
+        if remaining >= self._renew_threshold_s:
+            return
+        if self._renew_task is not None and not self._renew_task.done():
+            return
+        now = time.monotonic()
+        if self._last_renew_at is not None and now - self._last_renew_at < self.RENEW_RETRY_INTERVAL_S:
+            return
+        logger.info(
+            f"expires in {remaining}s "
+            f"(< {self._renew_threshold_s}s) — renewing"
+        )
+        self._last_renew_at = now
+        self._renew_task = asyncio.create_task(self._renew())
 
     async def _renew(self) -> None:
         await self._device._provision_license()

@@ -117,6 +117,7 @@ See [CONNECTION.md §5](CONNECTION.md#5-licensing--account-sign-in).
 | Setter | Callback argument | Fires on |
 |---|---|---|
 | `set_on_license_device_info_received` | `LicenseDeviceInfo` (`.tier` is a `LicenseTier` enum — print `.name`) | Reply to `device.get_device_info()`, including the SDK's own connect-time query and `LicenseManager`'s periodic checks. Last value cached in `device.get_license_device_info()`. |
+| `set_on_license_expired` | `LicenseExpiry` (`.expired_tier` is a `LicenseTier`, `.expires_at` epoch seconds) | Unsolicited: a paid license ran out while connected. The band is FREE from here and stops every sensor and any SD recording, resetting their settings to the FREE defaults; the status callbacks for those changes follow. `device.get_license_device_info()` is updated to `valid=False`, tier FREE. Not fired by `clear_license()`. Needs Mudra Pro 2.0.2.8 or Mudra Ultimate 1.1.0.0. |
 | `set_on_firmware_version_received` | `FirmwareVersion` (`.major`/`.minor`/`.patch`/`.tweak`; `.version_string` → `"X.Y.Z.W"`) | Reply to `device.get_firmware_version()` — the SDK queries it on every connect. Last value cached in `device.get_firmware_version_info()`. Over CDC the firmware reports only `X.Y.Z`, so `.tweak` is `0`. |
 
 ### 2.4 Errors

@@ -21,6 +21,9 @@ the other:
 
 1. **`mudra_sdk.auth`** — account sign-in against the Mudra cloud, and
    pushing a tier-appropriate license token down to a connected device.
+   The SDK reads the device's serial first and sends it with the request;
+   the token is bound to the serial's last 5 digits. A device whose serial
+   can't be read (or reads `N/A`) is not licensed.
 2. **Device-level license query/apply** (`MudraDevice` methods) — reads or
    sets whatever token is *already* on the device, with no account
    involved.
@@ -94,9 +97,10 @@ seconds, anti-rollback bookkeeping), `serial` (str).
 and CDC, including decoding the reply into `LicenseDeviceInfo`. The last
 reply is cached in `device.get_license_device_info()`.
 
-A token is 88 bytes for a 13-character serial, or 90 bytes for a
-15-character one; Mudra Ultimate accepts the 90-byte kind from firmware
-1.0.4 on (and on the 1.1.0 line). `serial` holds whichever length the
+The server issues one 80-byte token for every device; its serial field is
+the 5-digit serial number the device binds on, so 13- and 15-character
+serials are handled alike. (The device also accepts the legacy 88/90-byte
+tokens that older servers issued.) `serial` holds whichever length the
 device reports. Over USB, `apply_license()` returns once the device has
 answered (up to 5 s), so a `get_device_info()` right after it reads the new
 tier.

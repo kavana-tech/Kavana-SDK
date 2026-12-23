@@ -41,8 +41,8 @@ def send_command(state: DeviceState) -> None:
 
     raw = state.command_entry.get()
 
-    if device.transport == "cdc":
-        # CDC's CONFIG port speaks ASCII, not binary hex frames — send the
+    if device.speaks_ascii:
+        # CDC's CONFIG port (and Ultimate's Wi-Fi link) speaks ASCII, not binary hex frames — send the
         # entry text as a literal command line (e.g. "EMG_ODR?", "H_IMU?").
         text = raw.strip()
         if not text:

@@ -49,7 +49,7 @@ see the [key enums quick reference](docs/SDK_USAGE.md#5-quick-reference--key-enu
 
 <!-- firmware-versions:sentence -->
 
-This SDK version (**0.7.0**) supports Mudra Pro firmware **2.0.2.7** and Mudra Ultimate firmware **1.0.4.1**.
+This SDK version (**0.8.0**) supports Mudra Pro firmware **2.0.2.8** and Mudra Ultimate firmware **1.1.0.0**.
 
 <!-- /firmware-versions -->
 

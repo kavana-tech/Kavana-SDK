@@ -10,6 +10,7 @@ disk. Signing out (or just quitting) forgets it.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 from typing import Optional
@@ -71,12 +72,40 @@ def get_user_ref() -> Optional[str]:
     return _user_ref
 
 
+_SERIAL_WAIT_S = 3.0  # how long provisioning waits for the DEVICE_INFO reply
+
+
+async def _device_serial(device) -> Optional[str]:
+    """The device's serial from its DEVICE_INFO reply, asking for one if none
+    has arrived yet. None if no reply comes in time or the unit has no serial
+    ("N/A"). get_device_info() only sends the query; the reply lands
+    asynchronously in get_license_device_info(), so poll for it."""
+    info = device.get_license_device_info()
+    if info is None:
+        await device.get_device_info()
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _SERIAL_WAIT_S
+        while info is None and loop.time() < deadline:
+            await asyncio.sleep(0.05)
+            info = device.get_license_device_info()
+    serial = info.serial if info is not None else None
+    return serial if serial and serial != "N/A" else None
+
+
 async def provision_device(device, set_status=print) -> None:
-    """Connect-time hook: signed in -> fetch a license token from the
-    server and send it to the device; signed out -> do nothing."""
+    """Connect-time hook: signed in -> fetch a license token bound to this
+    device's serial and send it to the device; signed out -> do nothing.
+
+    The firmware binds the token on the serial's last 5 digits, so a token
+    is only requested once the serial is known: a unit with no readable
+    serial is left with whatever license it already holds."""
     if _session is None:
         return
-    token = MudraServer().get_pro_license(None)
+    serial = await _device_serial(device)
+    if serial is None:
+        set_status("device serial unknown; license not requested")
+        return
+    token = MudraServer().get_pro_license(serial)
     if not token:
         set_status("no license token from server")
         return

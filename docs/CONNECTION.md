@@ -6,7 +6,8 @@
 Covers finding a device (§1), connecting/disconnecting over either transport
 (§2), the round-trip ping check (§3), sending raw commands (§4),
 licensing/account sign-in (§5), firmware update (§6), connection-specific
-pitfalls (§7), and connecting to more than one device at once (§8).
+pitfalls (§7), connecting to more than one device at once (§8), Mudra
+Ultimate Wi-Fi (§9) and Mudra Ultimate shipping mode (§10).
 
 Assumes you already have a `Mudra()` singleton and a registered
 `MudraDelegate` — see [SDK_USAGE.md](SDK_USAGE.md#3-core-architecture) for
@@ -213,9 +214,10 @@ await device.clear_license()                   # drop to FREE
 CDC, and the reply decodes into `LicenseDeviceInfo` on both. The last one
 received is also cached in `device.get_license_device_info()`.
 
-A token is 88 bytes for a 13-character serial, or 90 bytes for a
-15-character one; Mudra Ultimate accepts the 90-byte kind from firmware
-1.0.4 on (and on the 1.1.0 line). `serial` holds whichever length the
+The server issues one 80-byte token for every device; its serial field is
+the 5-digit serial number the device binds on, so 13- and 15-character
+serials are handled alike. (The device also accepts the legacy 88/90-byte
+tokens that older servers issued.) `serial` holds whichever length the
 device reports. Over USB, `apply_license()` returns once the device has
 answered (up to 5 s), so a `get_device_info()` right after it reads the new
 tier.
@@ -254,8 +256,7 @@ except RuntimeError as e:                    # no CDC identity, or no SMP port f
   separate from `CONFIG`/`DATA`, confirmed with an MCUmgr echo round-trip) —
   if no such port exists, `start_dfu()` raises `RuntimeError` with a message
   to that effect.
-- **Flow on two-slot firmware** (Mudra Pro, Mudra Ultimate 1.0.3 and the 1.1.0
-  line): connect to the SMP port → check the image fits the device (see
+- **Flow on two-slot firmware** (Mudra Pro and Mudra Ultimate 1.0.3): connect to the SMP port → check the image fits the device (see
   below) → upload the signed image → mark it
   pending (test-swap, not confirmed) → reset. MCUboot swaps and boots the new
   image on its own after reset — there is no device-side "update complete"
@@ -269,30 +270,25 @@ except RuntimeError as e:                    # no CDC identity, or no SMP port f
   fires, which is expected — and comes back as a single port named
   **"Mudra Ultimate Recovery"** (USB `1915:8523`). The SDK waits for it (up to
   30 s), uploads the image there and resets; the bootloader checks the image
-  and boots it. The band's LED tells the stages apart: constant purple once
-  the band accepts the restart, glowing purple while it waits in recovery,
-  constant purple while the image is written.
+  and boots it. The band's LED tells the stages apart — see
+  [What the LED shows during an update](#what-the-led-shows-during-an-update).
   The upload **overwrites the running image in place**: there is
   no fallback copy and no revert. If the update is interrupted, the band stays
   in recovery with no running firmware — run the update again to resume (see
   `start_recovery_dfu` below). Only one band may be in recovery at a time,
   since the SDK can't tell recovery ports apart.
 - **The image must fit the device's bootloader.** Mudra Ultimate exists with
-  three bootloader layouts — the original two-slot one (1.0.3), the
-  single-slot one (1.0.4 and later) and the 1.1.0 line's `mudra-loader-2` —
-  and a firmware update never replaces the bootloader. Before sending
+  two bootloader layouts — the original two-slot one (1.0.3) and the
+  single-slot one (1.0.4 and later, 1.1.0.0 included) — and a firmware update
+  never replaces the bootloader. Before sending
   anything, `start_dfu()` reads the image's signed marker and asks the running
   firmware which bootloader it has, then refuses (`DfuError` at stage
   `"check"`, with the reason in `.message`):
   - a single-slot image (marker `map=single-1792k-s20k`) for a band with a
-    two-slot bootloader, and anything else for a single-slot band;
-  - a 1.1.0-line image for a device that still has the old bootloader
-    (any device running Ultimate 1.0.3). Such a device can't be brought to
-    1.1.0 over USB; it needs factory programming;
-  - an older image (1.0.3) for a device that has the 1.1.0 bootloader;
-  - an image whose product, flash layout or radio differs from what the
-    running firmware reports — for example a Wi-Fi image on a BLE band, or a
-    Mudra Ultimate image on a Mudra Pro.
+    two-slot bootloader, and anything else for a single-slot band. So a unit running Ultimate 1.0.3 can't be brought to 1.0.4 or 1.1.0.0
+    over USB (it needs factory programming), and a single-slot band can't
+    go back to 1.0.3. This also stops a Mudra Ultimate image being sent to a
+    Mudra Pro, and the reverse.
 
   Moving a band between bootloader layouts needs factory programming
   (J-Link). Images and devices from before these markers existed (Mudra Pro,
@@ -330,6 +326,59 @@ except RuntimeError as e:                    # no CDC identity, or no SMP port f
   path raises `FileNotFoundError`/`OSError` before anything is sent.
 - See [`panels/dfu.py`](../examples/mudra_connect/panels/dfu.py) for the
   reference app's firmware-update tab.
+
+### What the LED shows during an update
+
+Mudra Ultimate (single-slot firmware). The LED is purple for as long as the
+band's firmware isn't running:
+
+<img src="_static/led_renders/ultimate/dfu_storyboard.svg" width="100%" alt="Firmware update LED sequence: constant purple when the update is accepted, glowing purple while waiting in recovery, constant purple while the image is written, then the white start-up fade of the new firmware">
+
+| `on_stage` | Where the band is | LED |
+|---|---|---|
+| `check` | its firmware, still running normally | unchanged |
+| `recovery` | accepted the restart; drops off USB | <img src="_static/led_renders/ultimate/dfu.svg" width="36" style="min-width:36px" alt="constant purple"> constant purple |
+| `recovery` → `upload` | **recovery mode**: the bootloader, as "Mudra Ultimate Recovery", waiting for an image | <img src="_static/led_renders/ultimate/loader_waiting.svg" width="36" style="min-width:36px" alt="glowing purple"> glowing purple |
+| `upload` | recovery mode, writing the image over the old firmware | <img src="_static/led_renders/ultimate/loader_writing.svg" width="36" style="min-width:36px" alt="constant purple"> constant purple |
+| `reset` → `done` | the bootloader checked the new image and starts it | <img src="_static/led_renders/ultimate/startup.svg" width="36" style="min-width:36px" alt="white fade"> white start-up fade, then the usual states |
+
+If no data arrives for 3 s while the image is being written, the LED goes back
+to glowing: the band is waiting in recovery mode again. After the update,
+reconnect and read the firmware version to confirm it landed.
+
+### If the USB cable is disconnected
+
+The band keeps **one** copy of its firmware, and the update writes the new
+image straight over it. What protects an interrupted update is **recovery
+mode**: the bootloader is never touched by an update, and whenever it finds
+no complete, valid firmware to start it stays in recovery mode — on every
+start-up — until an update completes. So wherever the cable comes out, the
+band is left either on its old firmware or in recovery mode, ready for the
+update to be run again:
+
+<img src="_static/led_renders/ultimate/dfu_interrupted.svg" width="100%" alt="Interrupted update: constant purple while writing, still constant for 3 s after the cable is pulled, then glowing purple in recovery mode until the update is run again">
+
+| Cable pulled… | The band is left | LED | What to do |
+|---|---|---|---|
+| during `connect` / `check` | on its old firmware, unchanged | unchanged | nothing — run the update again when ready |
+| during `recovery`, before the upload starts | in recovery mode, **old firmware intact** | glowing purple | reconnect and run the update (if the band restarts first, it simply starts its old firmware) |
+| during `upload` | in recovery mode, old firmware **partly overwritten — no running firmware** | constant for 3 s, then glowing purple | reconnect and run the update again: `device.start_dfu(...)` (it finds the recovery port itself) or `Mudra().start_recovery_dfu(path)`. Mudra Connect shows a **Mudra Ultimate Recovery** card |
+| after the upload, before `reset` | in recovery mode, **new image complete** | glowing purple | run the update again (if the band restarts first, it starts the new firmware) |
+
+Things to know:
+
+- **`start_dfu()` raises** when the cable comes out — usually a `DfuError`
+  whose `.stage` says how far it got. A failed `upload` says so in its message:
+  the band stays in recovery mode, run the update again.
+- **The recovery port may not come back after a replug.** If
+  `Mudra.recovery_ports()` stays empty after you plug the cable back in, the
+  band has to restart before its recovery mode shows up on USB again.
+- **Recovery mode drains the battery**, so don't leave a band there: finish
+  the update, or keep it on the charger. If the battery does run flat, the
+  band comes back into recovery mode once charged (or starts the old
+  firmware, if the upload had not begun).
+- **One band in recovery mode at a time** per computer: the SDK can't tell
+  two recovery ports apart.
 
 ## 7. Connection pitfalls
 
@@ -389,3 +438,99 @@ The Mudra Connect example app works this way: each connected device gets its
 own window and state, opened and closed from the delegate's connection
 callbacks — see [`device_window.py`](../examples/mudra_connect/device_window.py)
 and [`delegate.py`](../examples/mudra_connect/delegate.py).
+
+## 9. Wi-Fi (Mudra Ultimate, preview)
+
+Mudra Ultimate firmware 1.1.0.0 drives the band's on-board WM02E (nRF7002)
+Wi-Fi module. On older firmware these calls get no answer (`None`,
+`WifiSetResult.NO_REPLY`, `False`). The firmware joins a network and reports
+its state, and a host can connect and stream over it (below). Everything below
+is Ultimate-only (`isinstance(device, MudraUltimate)`); the protocol lives in
+`mudra_sdk/models/ultimate_wifi.py`.
+
+```python
+from mudra_sdk.models.ultimate_wifi import WifiSecurity, WifiSetResult
+
+device.set_on_wifi_status(lambda st: print(st.state, st.reason, st.ip))
+result = await device.set_wifi_network("Home Net", "passphrase", WifiSecurity.WPA2, save=True)
+if result is WifiSetResult.OK:          # accepted; the connection result follows as status
+    status = await device.get_wifi_status()
+```
+
+| Call | USB | BLE | Notes |
+|---|---|---|---|
+| `get_wifi_status()` | ✓ | ✓ | `state` is `no_board`, `off`, `starting`, `hw_fault`, `listening`, `no_creds`, `connecting`, `connected`, `retry` or `auth_fail`; over BLE the SSID is sent only on a bonded link |
+| `set_wifi_network(ssid, passphrase, security, save)` | ✓ | bonded link only | `save=True` stores it on the band once it connects. Within one boot USB outranks BLE: BLE then gets `BUSY` |
+| `set_wifi_power(on)` | ✓ | ✓ | the band also powers Wi-Fi on by itself at boot when a Wi-Fi board is fitted |
+| `clear_wifi_network()` | ✓ | bonded link only | erases the stored network |
+| `get_wifi_board()`, `get_wifi_module()`, `set_wifi_module(rev)`, `get_wifi_irq()` | ✓ | — (raises `RuntimeError`) | which board (V1/V2) the band chose at boot, and the EEPROM record that chooses it: major `1` = V1, `2` = V2, applied at the next boot |
+
+Over BLE every state change is pushed, so `wifi_status` and the callback stay
+current; over USB a pushed change is only read along with the next command, so
+poll `get_wifi_status()` (Mudra Connect's **Wi-Fi** tab polls every 3 s).
+
+### Connecting over Wi-Fi
+
+Once the band has joined a network, the SDK can connect to it **over that
+network**, as a third transport next to BLE and USB (`device.transport ==
+"wifi"`, always a `MudraUltimate`):
+
+```python
+await mudra.scan_wifi()                       # MUDRA_HELLO beacons on UDP 5001
+# ... on_device_discovered(device) with device.transport == "wifi" ...
+device = await mudra.find_wifi_device("192.168.1.50")   # or look one up by IP
+await device.connect()                        # CONNECT, status queries, START
+await device.set_on_emg_ready(on_emg)         # same callbacks as USB
+print(mudra.get_wifi_link_stats(device).snapshot())     # per-sensor received/lost/late
+await device.disconnect()
+```
+
+- The band beacons every 3 s while it is on the network and not streaming; a
+  band that is already streaming, or behind a firewall, is found with
+  `find_wifi_device(ip)`.
+- Commands are the USB grammar over UDP (port 5000), so every typed method
+  that works over USB works over Wi-Fi, except provisioning and identity
+  commands (joining a network, the module record, serial, licence, user ID),
+  which the band refuses over Wi-Fi (`WifiSetResult.USB_ONLY` for
+  `set_wifi_network`). One host at a time owns the band; another host's
+  connect fails with `CONNECT ERROR busy`.
+- Sensor data arrives as USB-format sections with a per-sensor sequence
+  number, so loss is counted exactly (`get_wifi_link_stats`). The band sends no
+  status pushes over Wi-Fi; the SDK re-queries a sensor's status after changing
+  it.
+- The SDK binds UDP 5000 and 5001: close other Mudra Wi-Fi tools first, and
+  allow them through the PC's firewall.
+- Not yet verified on a band: it has run only against the band's real UDP
+  code compiled on a PC.
+
+## 10. Shipping mode (Mudra Ultimate, USB and BLE)
+
+Puts a Mudra Ultimate into the PMIC's factory shipping mode at the end of a
+test, so it leaves the bench powered down with the lowest battery drain. Call
+it as the **last** step, after you've stopped streaming:
+
+```python
+await device.arm_ship_mode()      # USB "SHIP" / BLE SYSTEM [0x00, 0x07, 0x01]
+# Now unplug the USB cable: the band powers down at the unplug.
+
+await device.cancel_ship_mode()   # changed your mind: USB "SHIP_CANCEL" / BLE [0x00, 0x07, 0x02]
+```
+
+- **Send-only.** Both methods send the command and return; they don't wait
+  for or parse the reply. A refusal reaches the device's command-error
+  callback (`set_on_command_error`) as a `SYSTEM` error — `ERR_STATE` when
+  the band has no valid USB power to arm against.
+- **What arming does.** The firmware stops battery charging and powers the
+  band down into shipping mode when the USB cable is next pulled. While
+  armed, any power-off on battery (long press, low battery) also ships. A
+  shipped band wakes on its button or when a charger is plugged in.
+  Resetting the band disarms it and re-enables charging.
+- **On battery, USB and BLE differ.** Over USB a band with no USB power
+  refuses (`ERR_STATE`). Over BLE the same command ships the band at once:
+  it powers down about 200 ms later and the link drops.
+- **`MudraUltimate` only, USB or BLE.** `MudraPro` has no shipping-mode
+  methods; over Wi-Fi they raise `RuntimeError` without sending (the
+  firmware refuses SHIP over Wi-Fi anyway). Mudra Connect has **Arm / Cancel
+  Shipping Mode** buttons on an Ultimate's **Advanced** tab.
+- **Firmware.** Needs Mudra Ultimate firmware 1.1.0.0; not yet confirmed on
+  a band. Older firmware answers `UNKNOWN` (USB) or `ERR_UNKNOWN` (BLE).
