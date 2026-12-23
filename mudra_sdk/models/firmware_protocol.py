@@ -67,6 +67,20 @@ def set_power(cmd: FirmwareCommand, enable: bool) -> bytes:
     return bytes(tmpl[:3])
 
 
+# SYSTEM_SHIP (Mudra Ultimate) action bytes — UltimateFirmwareCommands.h BT_SHIP_*.
+SHIP_QUERY = 0x00
+SHIP_ARM = 0x01
+SHIP_CANCEL = 0x02
+
+
+def set_action(cmd: FirmwareCommand, action: int) -> bytes:
+    """``[cmd_id, feature, action]`` for a feature whose third byte selects an
+    action beyond GET/SET or STOP/START (e.g. SYSTEM_SHIP: QUERY/ARM/CANCEL)."""
+    tmpl = bytearray(cmd.id)
+    tmpl[2] = action & 0xFF
+    return bytes(tmpl[:3])
+
+
 # ---- PPG_H / PPG_F per-channel helpers (cmd 0x40 / 0xA0) ------------------ #
 # LED/TIA/SRC take a sensor-local channel (0-1) plus two value bytes:
 # GET [cmd_id, feature, GET, ch] / SET [cmd_id, feature, SET, ch, a, b].

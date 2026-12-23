@@ -66,7 +66,7 @@ The other three callback arguments, per package (not per individual sample):
   Mudra Ultimate 1.0.4 and later: sample *i* of a package is at
   `timestamp + i × period`, and where package sizes vary, consecutive stamps
   differ by the *previous* package's sample count × the sample period. Older
-  Ultimate firmware (up to 1.0.3, and the separate 1.1.0 line) stamps the
+  Ultimate firmware (up to 1.0.3) stamps the
   package's **last** sample instead; the bytes look the same, so only the
   firmware version tells them apart. A device clock value, not a
   host wall-clock time — don't compare it directly against

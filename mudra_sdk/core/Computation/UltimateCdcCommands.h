@@ -51,13 +51,15 @@ namespace Mudra::Computation::Ultimate
         DLLEXPORT ~UltimateCdcCommands();
 
         /* ASCII token for `cmd`. See ProCdcCommands::getCommandToken for the
-         * general shape rules (enable-only-for-ENABLE_*, "?"/args appended
+         * general shape rules (enable-only-for-ENABLE_* and SYSTEM_SHIP, "?"/args appended
          * by the caller, empty = no CDC equivalent). */
         std::string getCommandToken(FirmwareCommand cmd, bool enable = true) {
             switch (cmd) {
                 /* System */
                 case FirmwareCommand::SYSTEM_PING:          return "";  /* no CDC PING token; use CDC? as a round-trip probe instead */
                 case FirmwareCommand::SYSTEM_VERSION:       return "VERSION";
+                /* The one non-ENABLE_* command that uses `enable`: arm / cancel. */
+                case FirmwareCommand::SYSTEM_SHIP:          return enable ? "SHIP" : "SHIP_CANCEL";
                 case FirmwareCommand::SYSTEM_SERIAL:        return "SERIAL";
                 case FirmwareCommand::SYSTEM_RING:          return "RING";
                 case FirmwareCommand::SYSTEM_DEVICE_INFO:   return "DEVICE_INFO";

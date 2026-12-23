@@ -26,7 +26,7 @@
 | --- | --- |
 | **[`SDK_USAGE.md`](SDK_USAGE.md)** | Package layout, setup, `Mudra`/`MudraDevice`/`MudraDelegate` architecture, a minimal end-to-end example, the key-enums quick reference. |
 | **[`AUTH.md`](AUTH.md)** | Account sign-in and device licensing — **read before building an app**, not just a script. Covers `mudra_sdk.auth`, device-level license query/apply, and `LicenseManager` auto-renewal. |
-| **[`CONNECTION.md`](CONNECTION.md)** | Scanning, connecting/disconnecting over BLE and CDC, ping, licensing/account sign-in (short version — see `AUTH.md` for the full one), raw/advanced commands, firmware update (DFU). |
+| **[`CONNECTION.md`](CONNECTION.md)** | Scanning, connecting/disconnecting over BLE and CDC, ping, licensing/account sign-in (short version — see `AUTH.md` for the full one), raw/advanced commands, firmware update (DFU) — with the LED at each stage and recovery after a disconnected cable, Mudra Ultimate Wi-Fi: joining a network and connecting over it (preview), Mudra Ultimate shipping mode. |
 | **[`SENSORS.md`](SENSORS.md)** | Enabling/disabling sensor streams, querying/configuring status (ODR, resolution, ranges), packet-loss test mode, SD card recording, uploading a recording session. |
 | **[`CALLBACKS.md`](CALLBACKS.md)** | Every callback in the SDK — the global `MudraDelegate` and all per-device `set_on_*` callbacks — with signatures and firing conditions. |
 | **[`LSL.md`](LSL.md)** | Lab Streaming Layer integration (`mudra_sdk.lsl`): publish a connected Pro/Ultimate device's sensors as LSL streams via `MudraLslBridge` or the `examples/lsl_app.py` CLI — stream layout, device-clock timestamps, reconfiguring and reconnecting, multiple devices. |
@@ -41,7 +41,7 @@ Written for the docs site, not duplicated elsewhere. Readable on GitHub too.
 | **[`release_notes/`](release_notes/history.md)** | "What's new": `index.md` shows the current release's notes, `history.md` lists every release, one page each. |
 | **[`installation.md`](installation.md)** | Requirements, installing dependencies, the native library, which calls are `async`. |
 | **[`getting_started.md`](getting_started.md)** | Quickstart: scan, connect and stream over BLE or USB-CDC with the same calls. |
-| **[`supported_devices.md`](supported_devices.md)** | Mudra Pro vs. Mudra Ultimate (EMG channels/AFE, model-specific extras) and the firmware this SDK release supports. |
+| **[`supported_devices.md`](supported_devices.md)** | Mudra Pro vs. Mudra Ultimate (EMG channels/AFE, model-specific extras), the status LED states of each model (animated previews for Ultimate) and the firmware this SDK release supports. |
 | **[`examples.md`](examples.md)** | The two runnable apps (Mudra Connect GUI, LSL streamer) and what each covers. |
 | **[`data_format.md`](data_format.md)** | What's inside each sensor callback's `samples` list — layout, units, timestamps. |
 | **[`api_reference.rst`](api_reference.rst)** | Autodoc API reference for the public `mudra_sdk` surface. |
@@ -60,7 +60,7 @@ Written for the docs site, not duplicated elsewhere. Readable on GitHub too.
 
 | Doc | What it is |
 | --- | --- |
-| `examples/connect_app.py` / `examples/mudra_connect/` | The full reference app (scan, connect, sensors, sensor test (packet loss and sample timing), recording, cloud recording upload, firmware update, auth; any number of devices at once, one window each) that the code snippets in `docs/SDK_USAGE.md`, `CONNECTION.md`, `SENSORS.md`, `CALLBACKS.md` and `AUTH.md` are taken from. No separate README — the module docstrings and `docs/SDK_USAGE.md` are the guide. |
+| `examples/connect_app.py` / `examples/mudra_connect/` | The full reference app (scan, connect, sensors, sensor test (packet loss and sample timing), recording, cloud recording upload, firmware update, Ultimate Wi-Fi and shipping mode, auth; any number of devices at once, one window each) that the code snippets in `docs/SDK_USAGE.md`, `CONNECTION.md`, `SENSORS.md`, `CALLBACKS.md` and `AUTH.md` are taken from. No separate README — the module docstrings and `docs/SDK_USAGE.md` are the guide. |
 | `examples/lsl_app.py` / `examples/mudra_lsl/` | Headless command-line streamer: scan, optionally sign in, connect, optionally change sensor ODRs, and publish the sensors to Lab Streaming Layer until stopped. Source of `docs/LSL.md`'s snippets; guide: [`docs/LSL.md`](LSL.md) §2. |
 
 ---

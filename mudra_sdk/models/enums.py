@@ -174,6 +174,8 @@ class BtCmdStatus(Enum):
     ERR_BLE_RATE = 0x09
     ERR_FILE_EXISTS = 0x0A   # RECORD_SET file_num already on SD card
     ERR_SD_WRITE = 0x0B      # SD write failed; recording was stopped
+    ERR_WIFI_SECURITY = 0x0C # Ultimate Wi-Fi SET: unknown security type
+    ERR_INSECURE_LINK = 0x0D # Ultimate Wi-Fi SET/CLEAR: needs an encrypted, bonded LESC link
 
     @property
     def value_int(self) -> int:
@@ -194,6 +196,8 @@ class BtCmdStatus(Enum):
             BtCmdStatus.ERR_BLE_RATE: "ERR_BLE_RATE",
             BtCmdStatus.ERR_FILE_EXISTS: "ERR_FILE_EXISTS",
             BtCmdStatus.ERR_SD_WRITE: "ERR_SD_WRITE",
+            BtCmdStatus.ERR_WIFI_SECURITY: "ERR_WIFI_SECURITY",
+            BtCmdStatus.ERR_INSECURE_LINK: "ERR_INSECURE_LINK",
         }[self]
 
     @staticmethod
@@ -217,6 +221,7 @@ class BtCmdId(Enum):
     TAP = 0x80
     STORAGE = 0x90
     PPG_F = 0xA0
+    WIFI = 0xB0  # Mudra Ultimate only: on-board Wi-Fi (see models/ultimate_wifi.py)
 
     @property
     def value_int(self) -> int:
@@ -298,6 +303,7 @@ class FirmwareCallbacks(Enum):
     DEVICE_INFO = 9
     SYSTEM_VERSION = 10
     PPG_F_STATUS = 11
+    LICENSE_EXPIRED = 12
 
     @property
     def description(self) -> str:
@@ -313,6 +319,7 @@ class FirmwareCallbacks(Enum):
             FirmwareCallbacks.PING_RESPONSE: "PING_RESPONSE",
             FirmwareCallbacks.DEVICE_INFO: "DEVICE_INFO",
             FirmwareCallbacks.SYSTEM_VERSION: "SYSTEM_VERSION",
+            FirmwareCallbacks.LICENSE_EXPIRED: "LICENSE_EXPIRED",
         }[self]
 
     # Static byte-array values as bytes objects
@@ -353,6 +360,18 @@ class FirmwareCallbacks(Enum):
     # 3-byte prefix match below so a version reply whose major byte happens
     # to equal BtCmdStatus.OK's value can't be misread as a ping ack.
 
+    # BT_SYS_LICENSE_EXPIRED (0x0B) — PUSH-ONLY, sent unsolicited when a paid
+    # licence lapses while the unit runs, before it stops every sensor (and
+    # any SD recording) and drops their configs to the FREE defaults:
+    # [0xF0, 0x00, 0x0B, expired_tier, expires_at u32 LE], 8 bytes. Unlike the
+    # other SYSTEM replies above it DOES carry its feature byte. Same byte and
+    # shape on mudra_pro and mudra_ultimate (each defines it independently).
+    # Matched by exact length plus the 3-byte prefix: 8 is no other SYSTEM
+    # reply's length (see DEVICE_INFO_FRAME_LENS above).
+    # (The length is a literal in from_data(), not a member here: an int 8 in
+    # this Enum's body would become an alias of PING_RESPONSE.)
+    LICENSE_EXPIRED_BYTES = bytes([cmdType.BT_CMD_RESPONSE_HEADER.value_int, BtCmdId.SYSTEM.value_int, 0x0B])
+
     STORAGE_RECORD_STATE_BYTES = bytes([
         cmdType.BT_CMD_RESPONSE_HEADER.value_int,
         BtCmdId.STORAGE.value_int,
@@ -391,6 +410,11 @@ class FirmwareCallbacks(Enum):
             and FirmwareCallbacks.are_bytes_equal(data[:2], FirmwareCallbacks.DEVICE_INFO_HEADER_BYTES.value)
         ):
             return FirmwareCallbacks.SYSTEM_VERSION
+        if (
+            len(data) == 8
+            and FirmwareCallbacks.are_bytes_equal(data[:3], FirmwareCallbacks.LICENSE_EXPIRED_BYTES.value)
+        ):
+            return FirmwareCallbacks.LICENSE_EXPIRED
         # EMG_STATE's feature byte differs by model (0x04 Pro / 0x08
         # Ultimate) — pick the one matching `model` only; don't check both,
         # since Pro's byte is a live, different command (EMG_TEST) on
@@ -441,6 +465,7 @@ class FirmwareCallbacks(Enum):
             "F_IMU": FirmwareCallbacks.F_IMU_STATUS,
             "PPG_H": FirmwareCallbacks.PPG_H_STATUS,
             "PPG_F": FirmwareCallbacks.PPG_F_STATUS,
+            "LICENSE_EXPIRED": FirmwareCallbacks.LICENSE_EXPIRED,
         }.get(token)
 
 
@@ -795,6 +820,10 @@ class UltimateFirmwareCommand(Enum):
     ppgHTestMode = 78
     ppgFTestMode = 79
 
+    # Factory shipping mode (Ultimate only) — appended, matches
+    # UltimateFirmwareCommands.h's SYSTEM_SHIP.
+    systemShip = 80
+
     @property
     def description(self) -> str:
         return {
@@ -878,6 +907,7 @@ class UltimateFirmwareCommand(Enum):
             UltimateFirmwareCommand.fImuTestMode: "F_IMU_TEST_MODE",
             UltimateFirmwareCommand.ppgHTestMode: "PPG_H_TEST_MODE",
             UltimateFirmwareCommand.ppgFTestMode: "PPG_F_TEST_MODE",
+            UltimateFirmwareCommand.systemShip: "SYSTEM_SHIP",
         }[self]
 
     @property

@@ -51,8 +51,12 @@ class AppState:
     # scanning on its own transport via Mudra.scan_ble()/scan_cdc().
     ble_scanning: bool = False
     cdc_scanning: bool = False
+    wifi_scanning: bool = False
     ble_scan_btn: Optional[ttk.Button] = None
     cdc_scan_btn: Optional[ttk.Button] = None
+    wifi_scan_btn: Optional[ttk.Button] = None
+    # "Add by IP" for a Wi-Fi band whose beacon can't be heard.
+    wifi_ip_var: Optional[tk.StringVar] = None
 
     # Bands waiting in the single-slot loader's USB recovery, one card each in
     # the device list while the CDC scan runs (recovery.py), keyed by port.

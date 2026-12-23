@@ -19,8 +19,10 @@ from .devices import (
     build_device_list,
     device_list_width,
     find_connected_devices,
+    add_wifi_by_ip,
     toggle_scan_ble,
     toggle_scan_cdc,
+    toggle_scan_wifi,
 )
 from .panels.auth import build_auth_bar
 from .state import AppState
@@ -83,11 +85,24 @@ def main() -> None:
         command=lambda: toggle_scan_cdc(state),
     )
     state.cdc_scan_btn.pack(side=tk.LEFT, padx=(0, px(4)))
+    state.wifi_scan_btn = ttk.Button(
+        toolbar,
+        text="Wi-Fi Scan",
+        style="Accent.TButton",
+        command=lambda: toggle_scan_wifi(state),
+    )
+    state.wifi_scan_btn.pack(side=tk.LEFT, padx=(0, px(4)))
     ttk.Button(
         toolbar,
         text="Find Connected",
         command=lambda: find_connected_devices(state),
     ).pack(side=tk.LEFT, padx=(px(4), 0))
+    # A Wi-Fi band whose beacon doesn't reach this PC: look it up by IP.
+    state.wifi_ip_var = tk.StringVar()
+    ip_entry = ttk.Entry(toolbar, textvariable=state.wifi_ip_var, width=15)
+    ip_entry.pack(side=tk.LEFT, padx=(px(12), px(4)))
+    ip_entry.bind("<Return>", lambda _e: add_wifi_by_ip(state))
+    ttk.Button(toolbar, text="Add Wi-Fi by IP", command=lambda: add_wifi_by_ip(state)).pack(side=tk.LEFT)
 
     # Account sign-in bar — email/password + Login/Logout (panels/auth.py).
     # Optional: connecting never requires signing in. While signed in, the
@@ -101,7 +116,7 @@ def main() -> None:
     status_bar.pack(side=tk.BOTTOM, fill=tk.X, pady=(px(6), 0))
     state.status_label = ttk.Label(
         status_bar,
-        text="Ready. Click BLE Scan or CDC Scan, then Connect one or more devices.",
+        text="Ready. Click BLE, CDC or Wi-Fi Scan, then Connect one or more devices.",
         style="Status.TLabel",
     )
     state.status_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
