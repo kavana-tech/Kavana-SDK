@@ -61,6 +61,14 @@ Pick your path
        <span class="ex-index-head"><span class="ex-index-name">Auth &amp; licensing</span></span>
        <span class="ex-index-desc">Sign-in, device license tiers, and why streaming works fine without either.</span>
      </a>
+     <a class="ex-index-item" href="status_led.html">
+       <span class="ex-index-head"><span class="ex-index-name">Status LED</span></span>
+       <span class="ex-index-desc">Every LED colour and animation on both models, with animated previews.</span>
+     </a>
+     <a class="ex-index-item" href="firmware_update.html">
+       <span class="ex-index-head"><span class="ex-index-name">Firmware update</span></span>
+       <span class="ex-index-desc">The update step by step, the LED at each step, recovery mode, and what to do if it's interrupted.</span>
+     </a>
    </div>
 
 .. toctree::
@@ -104,6 +112,13 @@ Pick your path
    native_library
    troubleshooting
    faq
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Device
+
+   status_led
+   firmware_update
 
 Indices
 -------

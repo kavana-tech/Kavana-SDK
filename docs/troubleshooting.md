@@ -145,7 +145,7 @@ find nothing), and command encoding, sensor-data parsing and
 - **A band shows up only as "Mudra Ultimate Recovery"** — a single-slot update
   was interrupted and the band has no running firmware (its LED glows
   purple; constant purple means an upload is still being written — see
-  [If the USB cable is disconnected](CONNECTION.md#if-the-usb-cable-is-disconnected)). Run the update again:
+  [Firmware update](firmware_update.md#if-the-update-is-interrupted)). Run the update again:
   `Mudra().start_recovery_dfu(path)`. In Mudra Connect, a CDC scan doesn't
   list it as a device (it has no firmware to connect to) but shows a
   **Mudra Ultimate Recovery** card with an Update Firmware button; Start

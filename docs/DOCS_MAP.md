@@ -26,7 +26,7 @@
 | --- | --- |
 | **[`SDK_USAGE.md`](SDK_USAGE.md)** | Package layout, setup, `Mudra`/`MudraDevice`/`MudraDelegate` architecture, a minimal end-to-end example, the key-enums quick reference. |
 | **[`AUTH.md`](AUTH.md)** | Account sign-in and device licensing — **read before building an app**, not just a script. Covers `mudra_sdk.auth`, device-level license query/apply, and `LicenseManager` auto-renewal. |
-| **[`CONNECTION.md`](CONNECTION.md)** | Scanning, connecting/disconnecting over BLE and CDC, ping, licensing/account sign-in (short version — see `AUTH.md` for the full one), raw/advanced commands, firmware update (DFU) — with the LED at each stage and recovery after a disconnected cable, Mudra Ultimate Wi-Fi: joining a network and connecting over it (preview), Mudra Ultimate shipping mode. |
+| **[`CONNECTION.md`](CONNECTION.md)** | Scanning, connecting/disconnecting over BLE and CDC, ping, licensing/account sign-in (short version — see `AUTH.md` for the full one), raw/advanced commands, firmware update (DFU) — the API, with the device-side process on `firmware_update.md`, Mudra Ultimate Wi-Fi: joining a network and connecting over it (preview), Mudra Ultimate shipping mode. |
 | **[`SENSORS.md`](SENSORS.md)** | Enabling/disabling sensor streams, querying/configuring status (ODR, resolution, ranges), packet-loss test mode, SD card recording, uploading a recording session. |
 | **[`CALLBACKS.md`](CALLBACKS.md)** | Every callback in the SDK — the global `MudraDelegate` and all per-device `set_on_*` callbacks — with signatures and firing conditions. |
 | **[`LSL.md`](LSL.md)** | Lab Streaming Layer integration (`mudra_sdk.lsl`): publish a connected Pro/Ultimate device's sensors as LSL streams via `MudraLslBridge` or the `examples/lsl_app.py` CLI — stream layout, device-clock timestamps, reconfiguring and reconnecting, multiple devices. |
@@ -41,12 +41,14 @@ Written for the docs site, not duplicated elsewhere. Readable on GitHub too.
 | **[`release_notes/`](release_notes/history.md)** | "What's new": `index.md` shows the current release's notes, `history.md` lists every release, one page each. |
 | **[`installation.md`](installation.md)** | Requirements, installing dependencies, the native library, which calls are `async`. |
 | **[`getting_started.md`](getting_started.md)** | Quickstart: scan, connect and stream over BLE or USB-CDC with the same calls. |
-| **[`supported_devices.md`](supported_devices.md)** | Mudra Pro vs. Mudra Ultimate (EMG channels/AFE, model-specific extras), the status LED states of each model (animated previews for Ultimate) and the firmware this SDK release supports. |
+| **[`supported_devices.md`](supported_devices.md)** | Mudra Pro vs. Mudra Ultimate (EMG channels/AFE, model-specific extras), and the firmware this SDK release supports; the status LED is summarised and links to `status_led.md`. |
 | **[`examples.md`](examples.md)** | The two runnable apps (Mudra Connect GUI, LSL streamer) and what each covers. |
 | **[`data_format.md`](data_format.md)** | What's inside each sensor callback's `samples` list — layout, units, timestamps. |
 | **[`api_reference.rst`](api_reference.rst)** | Autodoc API reference for the public `mudra_sdk` surface. |
 | **[`native_library.md`](native_library.md)** | The C++ `MudraSDK` library: what it does, what needs it, how CI builds and commits the per-platform binaries. |
 | **[`troubleshooting.md`](troubleshooting.md)** | Common integration problems and fixes. |
+| **[`status_led.md`](status_led.md)** | The status LED on both models: every state with its ID, priority, colour and animation, animated previews of the Mudra Ultimate states, the LED during a firmware update, and the raw LED commands. |
+| **[`firmware_update.md`](firmware_update.md)** | Firmware update from the device's side: the steps, the LED at each step, Mudra Ultimate's recovery mode, what an interruption (cable pulled, app closed, flat battery) leaves behind and how to resume, Mudra Pro's flow, the image check. |
 | **[`faq.md`](faq.md)** | Short answers to common questions (accounts, BLE vs. CDC, what `connect()` returning means, recording upload, LSL, PyPI, …). |
 | [`conf.py`](conf.py) / [`requirements.txt`](requirements.txt) / `Makefile` / `make.bat` | Sphinx build config and build dependencies (`_static/`, `_templates/` hold theme assets and the fuzzy-search page). |
 

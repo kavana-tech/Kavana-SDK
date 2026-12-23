@@ -271,7 +271,7 @@ except RuntimeError as e:                    # no CDC identity, or no SMP port f
   **"Mudra Ultimate Recovery"** (USB `1915:8523`). The SDK waits for it (up to
   30 s), uploads the image there and resets; the bootloader checks the image
   and boots it. The band's LED tells the stages apart — see
-  [What the LED shows during an update](#what-the-led-shows-during-an-update).
+  [Firmware update](firmware_update.md#what-the-led-shows).
   The upload **overwrites the running image in place**: there is
   no fallback copy and no revert. If the update is interrupted, the band stays
   in recovery with no running firmware — run the update again to resume (see
@@ -329,56 +329,14 @@ except RuntimeError as e:                    # no CDC identity, or no SMP port f
 
 ### What the LED shows during an update
 
-Mudra Ultimate (single-slot firmware). The LED is purple for as long as the
-band's firmware isn't running:
-
-<img src="_static/led_renders/ultimate/dfu_storyboard.svg" width="100%" alt="Firmware update LED sequence: constant purple when the update is accepted, glowing purple while waiting in recovery, constant purple while the image is written, then the white start-up fade of the new firmware">
-
-| `on_stage` | Where the band is | LED |
-|---|---|---|
-| `check` | its firmware, still running normally | unchanged |
-| `recovery` | accepted the restart; drops off USB | <img src="_static/led_renders/ultimate/dfu.svg" width="36" style="min-width:36px" alt="constant purple"> constant purple |
-| `recovery` → `upload` | **recovery mode**: the bootloader, as "Mudra Ultimate Recovery", waiting for an image | <img src="_static/led_renders/ultimate/loader_waiting.svg" width="36" style="min-width:36px" alt="glowing purple"> glowing purple |
-| `upload` | recovery mode, writing the image over the old firmware | <img src="_static/led_renders/ultimate/loader_writing.svg" width="36" style="min-width:36px" alt="constant purple"> constant purple |
-| `reset` → `done` | the bootloader checked the new image and starts it | <img src="_static/led_renders/ultimate/startup.svg" width="36" style="min-width:36px" alt="white fade"> white start-up fade, then the usual states |
-
-If no data arrives for 3 s while the image is being written, the LED goes back
-to glowing: the band is waiting in recovery mode again. After the update,
-reconnect and read the firmware version to confirm it landed.
+The LED at each step of a Mudra Ultimate update is on the
+[Firmware update](firmware_update.md#what-the-led-shows) page.
 
 ### If the USB cable is disconnected
 
-The band keeps **one** copy of its firmware, and the update writes the new
-image straight over it. What protects an interrupted update is **recovery
-mode**: the bootloader is never touched by an update, and whenever it finds
-no complete, valid firmware to start it stays in recovery mode — on every
-start-up — until an update completes. So wherever the cable comes out, the
-band is left either on its old firmware or in recovery mode, ready for the
-update to be run again:
-
-<img src="_static/led_renders/ultimate/dfu_interrupted.svg" width="100%" alt="Interrupted update: constant purple while writing, still constant for 3 s after the cable is pulled, then glowing purple in recovery mode until the update is run again">
-
-| Cable pulled… | The band is left | LED | What to do |
-|---|---|---|---|
-| during `connect` / `check` | on its old firmware, unchanged | unchanged | nothing — run the update again when ready |
-| during `recovery`, before the upload starts | in recovery mode, **old firmware intact** | glowing purple | reconnect and run the update (if the band restarts first, it simply starts its old firmware) |
-| during `upload` | in recovery mode, old firmware **partly overwritten — no running firmware** | constant for 3 s, then glowing purple | reconnect and run the update again: `device.start_dfu(...)` (it finds the recovery port itself) or `Mudra().start_recovery_dfu(path)`. Mudra Connect shows a **Mudra Ultimate Recovery** card |
-| after the upload, before `reset` | in recovery mode, **new image complete** | glowing purple | run the update again (if the band restarts first, it starts the new firmware) |
-
-Things to know:
-
-- **`start_dfu()` raises** when the cable comes out — usually a `DfuError`
-  whose `.stage` says how far it got. A failed `upload` says so in its message:
-  the band stays in recovery mode, run the update again.
-- **The recovery port may not come back after a replug.** If
-  `Mudra.recovery_ports()` stays empty after you plug the cable back in, the
-  band has to restart before its recovery mode shows up on USB again.
-- **Recovery mode drains the battery**, so don't leave a band there: finish
-  the update, or keep it on the charger. If the battery does run flat, the
-  band comes back into recovery mode once charged (or starts the old
-  firmware, if the upload had not begun).
-- **One band in recovery mode at a time** per computer: the SDK can't tell
-  two recovery ports apart.
+What an interruption at each step leaves behind — the old firmware, or recovery
+mode waiting for the update to be run again — and how to resume is on the
+[Firmware update](firmware_update.md#if-the-update-is-interrupted) page.
 
 ## 7. Connection pitfalls
 
