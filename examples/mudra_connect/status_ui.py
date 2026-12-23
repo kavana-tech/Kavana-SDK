@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Optional
 
+import asyncio
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from mudra_sdk import MudraDevice
 from mudra_sdk.models.enums import BtCmdId, BtCmdStatus, LicenseTier
@@ -14,6 +15,7 @@ from mudra_sdk.models.mudra_device import (
     FirmwareVersion,
     ImuStatus,
     LicenseDeviceInfo,
+    LicenseExpiry,
     PpgStatus,
     RecordStatus,
 )
@@ -401,6 +403,50 @@ def _make_license_device_info_handler(state: DeviceState):
     return _on_license_device_info_ui
 
 
+async def _refresh_after_license_expiry(device: MudraDevice) -> None:
+    # The band already pushes every sensor's new state on its own; re-reading
+    # them is a safety net for a push that was missed, and DEVICE_INFO replaces
+    # the SDK's locally patched licence view with the band's own.
+    try:
+        await device.get_device_info()
+        await device.get_emg_status()
+        await device.get_h_imu_status()
+        await device.get_f_imu_status()
+        await device.get_ppg_h_status()
+        await device.get_ppg_f_status()
+    except Exception as exc:  # noqa: BLE001 — refresh is best-effort
+        logger.error(f"Refresh after licence expiry failed: {exc}")
+
+
+def _make_license_expired_handler(state: DeviceState, device: MudraDevice):
+    def _on_license_expired_ui(expiry: LicenseExpiry) -> None:
+        text = (
+            f"License {expiry.expired_tier.name} expired — all sensors stopped, "
+            f"settings reset to FREE defaults"
+        )
+        # SDK callbacks run on the asyncio loop thread, so the refresh can be
+        # scheduled here directly.
+        try:
+            asyncio.get_running_loop().create_task(_refresh_after_license_expiry(device))
+        except RuntimeError:
+            logger.warning("License expired: no running loop to refresh device state")
+        assert state.post_ui is not None
+
+        def _apply() -> None:
+            update_license_indicator(state, device.get_license_device_info())
+            if state.set_status is not None:
+                state.set_status(text)
+            messagebox.showwarning(
+                "License expired",
+                f"{text}.\n\nRenew the license to use paid-tier rates, PPG and SD recording again.",
+                parent=state.window,
+            )
+
+        state.post_ui(_apply)
+
+    return _on_license_expired_ui
+
+
 def _make_firmware_version_handler(state: DeviceState):
     def _on_firmware_version_ui(info: FirmwareVersion) -> None:
         text = format_firmware_version(info)
@@ -482,6 +528,7 @@ async def register_status_callbacks(device: MudraDevice, state: DeviceState) -> 
     await device.set_on_firmware_version_received(
         _make_firmware_version_handler(state)
     )
+    await device.set_on_license_expired(_make_license_expired_handler(state, device))
     await device.set_on_battery_level_changed(_make_battery_level_handler(state))
     await device.set_on_charging_state_changed(_make_charging_state_handler(state))
     # Seed the battery indicator if a BLE initial-read already landed before

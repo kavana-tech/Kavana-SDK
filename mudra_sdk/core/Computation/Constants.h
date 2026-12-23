@@ -10,7 +10,7 @@ namespace Mudra
 		 * len = payload bytes; sample count = len / sample_size.
 		 * ts  = ONE sample's own ts_cyc (not send time): the FIRST sample's on
 		 *       Mudra Ultimate 1.0.4+ (single-slot line) and on Mudra Pro; the
-		 *       LAST sample's on Ultimate up to 1.0.3 and on the 1.1.0 line.
+		 *       LAST sample's on Ultimate up to 1.0.3.
 		 *       The wire format is the same, so only the firmware tells.
 		 */
 		constexpr unsigned char DATA_HEADER_EMG   = 0x10;

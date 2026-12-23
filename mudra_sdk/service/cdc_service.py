@@ -19,7 +19,7 @@ import struct
 import threading
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import serial
 import serial.tools.list_ports
@@ -60,6 +60,7 @@ _CDC_ERROR_TOKEN_PREFIXES = {
     "LED": BtCmdId.LED,
     "BT": BtCmdId.BT_CTRL,
     "LICENSE": BtCmdId.SYSTEM,
+    "SHIP": BtCmdId.SYSTEM,  # Mudra Ultimate shipping mode: SHIP, SHIP_CANCEL
 }
 
 
@@ -118,6 +119,11 @@ _DEVICE_INFO_SERIAL_LEN_MAX = 15
 _BAT_SOC_LINE_RE = re.compile(r"^BAT_SOC (\d+)\s*$")
 _BAT_CHG_LINE_RE = re.compile(r"^BAT_CHG ([01])\s*$")
 
+# Unsolicited licence-expiry push (cdc_notify_license_expired() in both
+# firmwares' cdc_handlers.c): "LICENSE_EXPIRED tier=<n> expires=<u32>".
+# Re-encoded into BLE's 8-byte BT_SYS_LICENSE_EXPIRED frame below.
+_LICENSE_EXPIRED_LINE_RE = re.compile(r"^LICENSE_EXPIRED tier=(\d+) expires=(\d+)\s*$")
+
 MUDRA_USB_VID = 0x2FE3
 MUDRA_USB_PID = 0x0001
 
@@ -135,6 +141,9 @@ _CONFIG_READ_TIMEOUT = 0.5
 # while the command is being read -- it can arrive late, or in pieces.
 _REPLY_TIMEOUT = 1.0
 _REPLY_QUIET = 0.02
+# How often an idle connection checks the CONFIG port for lines the firmware
+# pushed on its own (sensor state changes, LICENSE_EXPIRED) between commands.
+_IDLE_POLL_INTERVAL = 0.2
 
 
 @dataclass
@@ -146,12 +155,191 @@ class _CdcConnection:
     reader_thread: Optional[threading.Thread] = None
     stop_event: threading.Event = None
     config_lock: asyncio.Lock = None
+    # CONFIG-port bytes read while idle that don't yet end in a newline.
+    config_residual: bytes = b""
+    idle_task: Optional[asyncio.Task] = None
 
     def __post_init__(self):
         if self.stop_event is None:
             self.stop_event = threading.Event()
         if self.config_lock is None:
             self.config_lock = asyncio.Lock()
+
+
+def _emit_sensor_status(
+    delegate,
+    address: str,
+    sensor_type: SensorTypes,
+    line: str,
+    cmd_id: BtCmdId,
+    feature: int,
+    fmt: str,
+) -> None:
+    """Re-encode a combined-status line's numeric fields into the exact
+    ``[0xF0, cmd_id, feature, payload...]`` frame BLE already produces,
+    so both transports share `MudraDevice.on_sensor_status_received`'s
+    one binary decoder. `feature` is a raw byte value (not an Enum) since
+    EMG's differs by model — see the EMG_STATUS case in
+    :func:`dispatch_config_line`."""
+    fields = line.split()[1:]
+    try:
+        payload = struct.pack(fmt, *(int(f) for f in fields))
+    except (ValueError, struct.error):
+        logger.warning(f"CDC status line doesn't match {sensor_type.name} shape: {line!r}")
+        return
+    frame = bytes([cmdType.BT_CMD_RESPONSE_HEADER.value_int, cmd_id.value_int, feature]) + payload
+    delegate.on_sensor_status_received(address, sensor_type, frame)
+
+
+def dispatch_config_line(delegate, device, line: str, command: Optional[str] = None) -> None:
+    """Classify one CONFIG-grammar reply line and call the matching typed
+    delegate method directly -- the ASCII counterpart to
+    `BleService._command_notification_handler`'s binary match/case.
+
+    Module-level (not a CdcService method) because Mudra Ultimate's Wi-Fi
+    transport speaks the same grammar over UDP and hands its reply lines here
+    too. `device` only needs ``.address`` and ``.model``. `command` is the
+    command the line answers, when known: it attributes a bare ``ERROR``
+    (a Wi-Fi refusal such as ``ERROR not_owner owner=<ip>``) to that
+    command's id."""
+    if not delegate:
+        return
+    address = device.address
+    parts = line.split()
+    if not parts:
+        return
+    token, rest = parts[0], parts[1:]
+
+    # Check for an error ack first — a combined-status query can itself
+    # fail (e.g. "F_IMU ERROR" on a license-gated sensor), and its token
+    # matches a FirmwareCallbacks status case just like real status data
+    # would, so this must be ruled out before attempting to decode
+    # numeric fields. CDC has no numeric status code, so the mapping is
+    # necessarily best-effort: "running"/"license" are the shared-setter
+    # reasons (the firmware's config-while-running guard / tier gate);
+    # "format"/"bind"/"expired"/"internal"/"persist" are h_license_set's
+    # own reasons (license.c's license_apply_token; "persist" = the
+    # token verified but the EEPROM write failed, which BLE reports as
+    # ERR_INTERNAL) — anything else (e.g. a bare numeric errno, as some
+    # getters emit) becomes ERR_UNKNOWN.
+    if token.upper() == "ERROR" and command:
+        cmd_id = _cdc_cmd_id_for_token(command.split()[0])
+        if cmd_id is not None:
+            logger.warning(f"Command error from {address}: {line!r} -> {cmd_id.name}")
+            delegate.on_command_error_received(address, cmd_id, BtCmdStatus.ERR_UNKNOWN)
+            return
+
+    if rest and rest[0].upper() == "ERROR":
+        cmd_id = _cdc_cmd_id_for_token(token)
+        if cmd_id is not None:
+            reason = rest[1].lower() if len(rest) > 1 else ""
+            status = {
+                "running": BtCmdStatus.ERR_BUSY,
+                "license": BtCmdStatus.ERR_LICENSE,
+                "format": BtCmdStatus.ERR_INVALID,
+                "bind": BtCmdStatus.ERR_LICENSE,
+                "expired": BtCmdStatus.ERR_LICENSE,
+                "internal": BtCmdStatus.ERR_INTERNAL,
+                "persist": BtCmdStatus.ERR_INTERNAL,
+                "on_battery": BtCmdStatus.ERR_STATE,  # SHIP: no valid USB supply, as BLE's STATE
+            }.get(reason, BtCmdStatus.ERR_UNKNOWN)
+            logger.warning(f"CDC command error from {address}: {line!r} -> {cmd_id.name}/{status.name}")
+            delegate.on_command_error_received(address, cmd_id, status)
+            return
+
+    version_match = _VERSION_LINE_RE.match(line)
+    if version_match:
+        # Re-encode into the exact [0xF0, cmd_id, maj, min, patch, tweak]
+        # frame BLE's BT_SYS_VERSION reply already uses, so both
+        # transports share MudraDevice._parse_firmware_version's one
+        # decoder — same pattern as _emit_sensor_status below.
+        major, minor, patch, tweak = (
+            int(g) if g is not None else 0 for g in version_match.groups()
+        )
+        frame = bytes([cmdType.BT_CMD_RESPONSE_HEADER.value_int, BtCmdId.SYSTEM.value_int, major, minor, patch, tweak])
+        delegate.on_firmware_version_received(address, frame)
+        return
+
+    device_info_match = _DEVICE_INFO_LINE_RE.match(line)
+    if device_info_match:
+        # Re-encode into the exact [0xF0, SYSTEM, tier, valid, now32,
+        # floor32, expires32, serial[13|15]] frame BLE's
+        # BT_SYS_DEVICE_INFO reply already uses, so both transports share
+        # MudraDevice._on_license_device_info_received's one decoder —
+        # same pattern as the VERSION line above.
+        serial, tier, valid, now, floor, expires_at = device_info_match.groups()
+        serial_bytes = serial.encode("ascii", errors="replace")[:_DEVICE_INFO_SERIAL_LEN_MAX]
+        serial_bytes = serial_bytes.ljust(_DEVICE_INFO_SERIAL_LEN_MIN, b"\x00")
+        payload = struct.pack("<BBIII", int(tier), int(valid), int(now), int(floor), int(expires_at))
+        frame = bytes([cmdType.BT_CMD_RESPONSE_HEADER.value_int, BtCmdId.SYSTEM.value_int]) + payload + serial_bytes
+        delegate.on_device_info_received(address, frame)
+        return
+
+    bat_soc_match = _BAT_SOC_LINE_RE.match(line)
+    if bat_soc_match:
+        delegate.on_battery_level_changed(address, int(bat_soc_match.group(1)))
+        return
+
+    bat_chg_match = _BAT_CHG_LINE_RE.match(line)
+    if bat_chg_match:
+        delegate.on_charging_state_changed(address, bat_chg_match.group(1) == "1")
+        return
+
+    license_expired_match = _LICENSE_EXPIRED_LINE_RE.match(line)
+    if license_expired_match:
+        # Re-encode into BLE's [0xF0, SYSTEM, 0x0B, tier, expires_at u32 LE]
+        # so both transports share MudraDevice.on_license_expired_received.
+        tier, expires_at = (int(g) for g in license_expired_match.groups())
+        frame = bytes([
+            cmdType.BT_CMD_RESPONSE_HEADER.value_int, BtCmdId.SYSTEM.value_int, 0x0B, tier & 0xFF,
+        ]) + struct.pack("<I", expires_at)
+        delegate.on_license_expired_received(address, frame)
+        return
+
+    firmware_callback = FirmwareCallbacks.from_cdc_line(line)
+    match firmware_callback:
+        case FirmwareCallbacks.EMG_STATUS:
+            # EMG_STATE's feature byte differs by model (0x04 Pro / 0x08
+            # Ultimate — see enums.py's EMG_STATUS_BYTES_ULTIMATE).
+            # MudraDevice.on_sensor_status_received's payload slicing is
+            # offset-based and doesn't actually check this byte, so this
+            # was functionally harmless either way — fixed for
+            # correctness/consistency with the synthesized frame BLE
+            # would have sent for the same device.
+            emg_feature = BtCmdUltimateEMG.STATE.value_int if device.model == MudraModel.ULTIMATE else BtCmdProEMG.STATE.value_int
+            _emit_sensor_status(delegate, address, SensorTypes.EMG, line, BtCmdId.EMG, emg_feature, "<BHB")
+        case FirmwareCallbacks.H_IMU_STATUS:
+            _emit_sensor_status(delegate, address, SensorTypes.H_IMU, line, BtCmdId.H_IMU, BtCmdHIMU.STATE.value_int, "<BHBH")
+        case FirmwareCallbacks.F_IMU_STATUS:
+            _emit_sensor_status(delegate, address, SensorTypes.F_IMU, line, BtCmdId.F_IMU, BtCmdFIMU.STATE.value_int, "<BHBH")
+        case FirmwareCallbacks.PPG_H_STATUS:
+            _emit_sensor_status(delegate, address, SensorTypes.PPG_H, line, BtCmdId.PPG_H, BtCmdPPGH.STATE.value_int, "<BH")
+        case FirmwareCallbacks.PPG_F_STATUS:
+            _emit_sensor_status(delegate, address, SensorTypes.PPG_F, line, BtCmdId.PPG_F, BtCmdPPGF.STATE.value_int, "<BH")
+        case _:
+            # Not a combined-status push — a setter's "<TOKEN> OK" ack or
+            # a plain GET reply.
+            delegate.on_command_reply_received(address, line)
+
+
+_STATUS_QUERIES = ("EMG?", "H_IMU?", "F_IMU?", "PPG_H?", "PPG_F?")
+
+
+def reply_line(lines: List[str], command: Optional[str] = None) -> str:
+    """The direct reply to `command` among `lines`: the last line that isn't
+    a sensor-status line answering something else, else the last line."""
+    token = command.split()[0] if command and command.split() else ""
+
+    def is_push(line: str) -> bool:
+        if FirmwareCallbacks.from_cdc_line(line) is None:
+            return False
+        parts = line.split()
+        if len(parts) > 1 and parts[1].upper() == "ERROR":
+            return False
+        return not (token in _STATUS_QUERIES and parts[0] == token[:-1])
+
+    replies = [line for line in lines if not is_push(line)]
+    return replies[-1] if replies else (lines[-1] if lines else "")
 
 
 class CdcService:
@@ -201,6 +389,7 @@ class CdcService:
 
         if data_ser is not None:
             self._start_reader(conn)
+        conn.idle_task = loop.create_task(self._idle_config_loop(conn))
 
         logger.info(f"Successfully connected to CDC device {device.name} ({address})")
         if self._delegate:
@@ -264,6 +453,53 @@ class CdcService:
                 logger.warning(f"CDC device {address} disconnected unexpectedly: {e}")
                 conn.loop.call_soon_threadsafe(self._on_connection_lost, conn)
 
+    async def _idle_config_loop(self, conn: _CdcConnection):
+        """Pick up CONFIG-port lines the firmware sends on its own.
+
+        Without this an unsolicited push (a sensor STATE line, LICENSE_EXPIRED)
+        was only ever seen if it happened to land inside a `query()` read, and
+        anything arriving between commands was thrown away by the next
+        command's input flush. Runs only while no command holds the port, so it
+        never steals a reply."""
+        address = conn.device.address
+        loop = asyncio.get_running_loop()
+        try:
+            while self._connections.get(address) is conn:
+                await asyncio.sleep(_IDLE_POLL_INTERVAL)
+                if conn.config_lock.locked() or not conn.config_ser.in_waiting:
+                    continue
+                async with conn.config_lock:
+                    lines = await loop.run_in_executor(None, self._take_pending_lines, conn)
+                self._dispatch_lines(conn.device, lines)
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:  # port gone; the DATA reader reports the drop
+            logger.debug(f"CDC idle CONFIG reader for {address} stopped: {e}")
+
+    def _dispatch_lines(self, device: CdcDevice, lines: List[str]) -> None:
+        """Dispatch unsolicited lines one at a time, so an exception in one
+        user callback costs that line only -- not the idle reader, which would
+        otherwise stop delivering pushes for the rest of the connection."""
+        for line in lines:
+            try:
+                self._dispatch_reply(device, line)
+            except Exception as e:
+                logger.warning(f"CDC push handler failed for {line!r} from {device.address}: {e}")
+
+    @staticmethod
+    def _take_pending_lines(conn: _CdcConnection) -> List[str]:
+        """Non-blocking: read what the CONFIG port already holds and return
+        its complete lines, keeping a trailing partial line for next time."""
+        ser = conn.config_ser
+        waiting = ser.in_waiting
+        data = conn.config_residual + (ser.read(waiting) if waiting else b"")
+        complete, sep, residual = data.rpartition(b"\n")
+        conn.config_residual = residual
+        if not sep:
+            return []
+        text = complete.decode("ascii", errors="replace")
+        return [l.strip() for l in text.splitlines() if l.strip()]
+
     def _on_connection_lost(self, conn: _CdcConnection):
         """CDC counterpart of `BleService._on_disconnect_callback`."""
         if self._connections.get(conn.device.address) is not conn:
@@ -292,6 +528,11 @@ class CdcService:
             self._delegate.on_mudra_device_disconnected(device)
 
     def _teardown_connection(self, conn: _CdcConnection):
+        if conn.idle_task is not None:
+            try:
+                conn.loop.call_soon_threadsafe(conn.idle_task.cancel)
+            except RuntimeError:  # loop already closed -- the task is gone with it
+                pass
         conn.stop_event.set()
         if conn.reader_thread is not None:
             conn.reader_thread.join(timeout=2.0)
@@ -327,13 +568,20 @@ class CdcService:
             return
         loop = asyncio.get_running_loop()
         async with conn.config_lock:
-            await loop.run_in_executor(None, self._write_line, conn, command)
+            pending = await loop.run_in_executor(None, self._write_line, conn, command)
+        self._dispatch_lines(device, pending)
 
-    def _write_line(self, conn: _CdcConnection, command: str) -> None:
+    def _write_line(self, conn: _CdcConnection, command: str) -> List[str]:
+        """Write one command line. Returns the complete lines that were
+        already waiting on the port -- unsolicited pushes the idle reader had
+        not picked up yet -- for the caller to dispatch. They used to be
+        flushed unread, which silently dropped any push that arrived between
+        two commands."""
         logger.debug(f"Sending CDC command: {command}")
-        conn.config_ser.reset_input_buffer()
+        pending = self._take_pending_lines(conn)
         conn.config_ser.write(command.encode("ascii") + b"\r\n")
         conn.config_ser.flush()
+        return pending
 
     async def query(
         self,
@@ -371,9 +619,13 @@ class CdcService:
             return ""
         loop = asyncio.get_running_loop()
         async with conn.config_lock:
-            raw_reply = await loop.run_in_executor(
+            pending, raw_reply = await loop.run_in_executor(
                 None, self._query_sync, conn, command, settle, until, timeout
             )
+        # Lines already waiting before the command went out are pushes (or a
+        # late reply to an earlier, timed-out command): dispatch them, but
+        # never return one as this command's reply.
+        self._dispatch_lines(device, pending)
         # One read can catch more than one line: firmware pushes a
         # state-change notification (e.g. "EMG 1 3200 16") *before* it acks
         # the command that triggered it (e.g. "EMG_ON OK") — see
@@ -388,131 +640,8 @@ class CdcService:
         return lines[-1] if lines else ""
 
     def _dispatch_reply(self, device: CdcDevice, line: str) -> None:
-        """Classify one CONFIG-port reply line and call the matching typed
-        delegate method directly — the ASCII counterpart to
-        `BleService._command_notification_handler`'s binary match/case."""
-        if not self._delegate:
-            return
-        address = device.address
-        parts = line.split()
-        if not parts:
-            return
-        token, rest = parts[0], parts[1:]
-
-        # Check for an error ack first — a combined-status query can itself
-        # fail (e.g. "F_IMU ERROR" on a license-gated sensor), and its token
-        # matches a FirmwareCallbacks status case just like real status data
-        # would, so this must be ruled out before attempting to decode
-        # numeric fields. CDC has no numeric status code, so the mapping is
-        # necessarily best-effort: "running"/"license" are the shared-setter
-        # reasons (the firmware's config-while-running guard / tier gate);
-        # "format"/"bind"/"expired"/"internal"/"persist" are h_license_set's
-        # own reasons (license.c's license_apply_token; "persist" = the
-        # token verified but the EEPROM write failed, which BLE reports as
-        # ERR_INTERNAL) — anything else (e.g. a bare numeric errno, as some
-        # getters emit) becomes ERR_UNKNOWN.
-        if rest and rest[0].upper() == "ERROR":
-            cmd_id = _cdc_cmd_id_for_token(token)
-            if cmd_id is not None:
-                reason = rest[1].lower() if len(rest) > 1 else ""
-                status = {
-                    "running": BtCmdStatus.ERR_BUSY,
-                    "license": BtCmdStatus.ERR_LICENSE,
-                    "format": BtCmdStatus.ERR_INVALID,
-                    "bind": BtCmdStatus.ERR_LICENSE,
-                    "expired": BtCmdStatus.ERR_LICENSE,
-                    "internal": BtCmdStatus.ERR_INTERNAL,
-                    "persist": BtCmdStatus.ERR_INTERNAL,
-                }.get(reason, BtCmdStatus.ERR_UNKNOWN)
-                logger.warning(f"CDC command error from {address}: {line!r} -> {cmd_id.name}/{status.name}")
-                self._delegate.on_command_error_received(address, cmd_id, status)
-                return
-
-        version_match = _VERSION_LINE_RE.match(line)
-        if version_match:
-            # Re-encode into the exact [0xF0, cmd_id, maj, min, patch, tweak]
-            # frame BLE's BT_SYS_VERSION reply already uses, so both
-            # transports share MudraDevice._parse_firmware_version's one
-            # decoder — same pattern as _emit_sensor_status below.
-            major, minor, patch, tweak = (
-                int(g) if g is not None else 0 for g in version_match.groups()
-            )
-            frame = bytes([cmdType.BT_CMD_RESPONSE_HEADER.value_int, BtCmdId.SYSTEM.value_int, major, minor, patch, tweak])
-            self._delegate.on_firmware_version_received(address, frame)
-            return
-
-        device_info_match = _DEVICE_INFO_LINE_RE.match(line)
-        if device_info_match:
-            # Re-encode into the exact [0xF0, SYSTEM, tier, valid, now32,
-            # floor32, expires32, serial[13|15]] frame BLE's
-            # BT_SYS_DEVICE_INFO reply already uses, so both transports share
-            # MudraDevice._on_license_device_info_received's one decoder —
-            # same pattern as the VERSION line above.
-            serial, tier, valid, now, floor, expires_at = device_info_match.groups()
-            serial_bytes = serial.encode("ascii", errors="replace")[:_DEVICE_INFO_SERIAL_LEN_MAX]
-            serial_bytes = serial_bytes.ljust(_DEVICE_INFO_SERIAL_LEN_MIN, b"\x00")
-            payload = struct.pack("<BBIII", int(tier), int(valid), int(now), int(floor), int(expires_at))
-            frame = bytes([cmdType.BT_CMD_RESPONSE_HEADER.value_int, BtCmdId.SYSTEM.value_int]) + payload + serial_bytes
-            self._delegate.on_device_info_received(address, frame)
-            return
-
-        bat_soc_match = _BAT_SOC_LINE_RE.match(line)
-        if bat_soc_match:
-            self._delegate.on_battery_level_changed(address, int(bat_soc_match.group(1)))
-            return
-
-        bat_chg_match = _BAT_CHG_LINE_RE.match(line)
-        if bat_chg_match:
-            self._delegate.on_charging_state_changed(address, bat_chg_match.group(1) == "1")
-            return
-
-        firmware_callback = FirmwareCallbacks.from_cdc_line(line)
-        match firmware_callback:
-            case FirmwareCallbacks.EMG_STATUS:
-                # EMG_STATE's feature byte differs by model (0x04 Pro / 0x08
-                # Ultimate — see enums.py's EMG_STATUS_BYTES_ULTIMATE).
-                # MudraDevice.on_sensor_status_received's payload slicing is
-                # offset-based and doesn't actually check this byte, so this
-                # was functionally harmless either way — fixed for
-                # correctness/consistency with the synthesized frame BLE
-                # would have sent for the same device.
-                emg_feature = BtCmdUltimateEMG.STATE.value_int if device.model == MudraModel.ULTIMATE else BtCmdProEMG.STATE.value_int
-                self._emit_sensor_status(address, SensorTypes.EMG, line, BtCmdId.EMG, emg_feature, "<BHB")
-            case FirmwareCallbacks.H_IMU_STATUS:
-                self._emit_sensor_status(address, SensorTypes.H_IMU, line, BtCmdId.H_IMU, BtCmdHIMU.STATE.value_int, "<BHBH")
-            case FirmwareCallbacks.F_IMU_STATUS:
-                self._emit_sensor_status(address, SensorTypes.F_IMU, line, BtCmdId.F_IMU, BtCmdFIMU.STATE.value_int, "<BHBH")
-            case FirmwareCallbacks.PPG_H_STATUS:
-                self._emit_sensor_status(address, SensorTypes.PPG_H, line, BtCmdId.PPG_H, BtCmdPPGH.STATE.value_int, "<BH")
-            case FirmwareCallbacks.PPG_F_STATUS:
-                self._emit_sensor_status(address, SensorTypes.PPG_F, line, BtCmdId.PPG_F, BtCmdPPGF.STATE.value_int, "<BH")
-            case _:
-                # Not a combined-status push — a setter's "<TOKEN> OK" ack or
-                # a plain GET reply.
-                self._delegate.on_command_reply_received(address, line)
-
-    def _emit_sensor_status(
-        self,
-        address: str,
-        sensor_type: SensorTypes,
-        line: str,
-        cmd_id: BtCmdId,
-        feature: int,
-        fmt: str,
-    ) -> None:
-        """Re-encode a combined-status line's numeric fields into the exact
-        ``[0xF0, cmd_id, feature, payload...]`` frame BLE already produces,
-        so both transports share `MudraDevice.on_sensor_status_received`'s
-        one binary decoder. `feature` is a raw byte value (not an Enum) since
-        EMG's differs by model — see the EMG_STATUS case above."""
-        fields = line.split()[1:]
-        try:
-            payload = struct.pack(fmt, *(int(f) for f in fields))
-        except (ValueError, struct.error):
-            logger.warning(f"CDC status line doesn't match {sensor_type.name} shape: {line!r}")
-            return
-        frame = bytes([cmdType.BT_CMD_RESPONSE_HEADER.value_int, cmd_id.value_int, feature]) + payload
-        self._delegate.on_sensor_status_received(address, sensor_type, frame)
+        """See :func:`dispatch_config_line`."""
+        dispatch_config_line(self._delegate, device, line)
 
     def _query_sync(
         self,
@@ -521,12 +650,17 @@ class CdcService:
         settle: float,
         until: Optional[str],
         timeout: float,
-    ) -> str:
-        self._write_line(conn, command)
+    ) -> Tuple[List[str], str]:
+        """Returns (lines that were waiting before the write, reply text)."""
+        pending = self._write_line(conn, command)
         time.sleep(settle)
         ser = conn.config_ser
         deadline = time.monotonic() + timeout
-        buf = b""
+        # Lines already waiting are returned separately (see query()), and kept
+        # out of `buf` so they can't make the reply look complete before it has
+        # arrived; a partial line carried over completes in the reads below.
+        buf = conn.config_residual
+        conn.config_residual = b""
         while True:
             # Blocks for up to the port's read timeout when nothing is
             # waiting, so this isn't a busy loop.
@@ -540,7 +674,7 @@ class CdcService:
             if done and until is not None:
                 done = any(l.strip().startswith(until) for l in text.splitlines())
             if done or time.monotonic() >= deadline:
-                return text
+                return pending, text
 
     async def ping(self, device: CdcDevice) -> bool:
         """Round-trip probe via the `CDC?` handshake (CDC has no PING token)."""

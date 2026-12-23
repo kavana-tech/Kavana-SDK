@@ -9,8 +9,8 @@
 //  mudra_ultimate/src/bt_layer/bt_command_manager.h, which defines its own
 //  byte values from scratch rather than patching Pro's. Some feature bytes
 //  coincide with Pro's (H_IMU/F_IMU/PPG_H/PPG_F/BAT/LED/BT_CTRL/TAP/STORAGE), some
-//  don't (SYSTEM_USER_ID_SET, EMG_STATUS, EMG_TEST_MODE), and Ultimate has
-//  commands Pro lacks entirely (SYSTEM_TSYNC/LINKSTATS,
+//  don't (SYSTEM_USER_ID_SET, EMG_STATUS, EMG_TEST_MODE, SYSTEM_SHIP's action
+//  byte), and Ultimate has commands Pro lacks entirely (SYSTEM_TSYNC/LINKSTATS,
 //  EMG_TEST/CHMASK/RLD/ISOLATE).
 //
 
@@ -49,8 +49,12 @@ namespace Mudra::Computation::Ultimate
     constexpr uint8_t BT_SYS_DEVICE_INFO   = 0x04;
     constexpr uint8_t BT_SYS_LICENSE_SET   = 0x05;
     constexpr uint8_t BT_SYS_LICENSE_CLEAR = 0x06;
-    /* 0x07 reserved for SHIP — kept aligned with Pro's SYSTEM numbering so
-     * one host tool can speak both products' overlapping ranges; not used. */
+    /* Factory shipping mode. 0x07 keeps Pro's SYSTEM number but not its
+     * payload: Ultimate takes an action byte (Pro's 0x07 has none). */
+    constexpr uint8_t BT_SYS_SHIP          = 0x07;
+    constexpr uint8_t BT_SHIP_QUERY        = 0x00; /* -> [armed, charging, usb] */
+    constexpr uint8_t BT_SHIP_ARM          = 0x01; /* charging off, ship on the next unplug (at once on battery) */
+    constexpr uint8_t BT_SHIP_CANCEL       = 0x02; /* disarm, charging back on */
     constexpr uint8_t BT_SYS_TSYNC         = 0x08; /* -> [ts_cyc:8 LE]; host clock-sync anchor */
     constexpr uint8_t BT_SYS_LINKSTATS     = 0x09; /* -> 19-byte BLE link/drop stats */
     constexpr uint8_t BT_SYS_USER_ID_SET   = 0x0A;
@@ -278,6 +282,9 @@ namespace Mudra::Computation::Ultimate
             F_IMU_TEST_MODE,     /* [BT_CMD_F_IMU, BT_F_IMU_TEST_MODE, 0x00] action STOP|START */
             PPG_H_TEST_MODE,     /* [BT_CMD_PPG_H, BT_PPG_TEST_MODE, 0x00] action STOP|START */
             PPG_F_TEST_MODE,     /* [BT_CMD_PPG_F, BT_PPG_TEST_MODE, 0x00] action STOP|START */
+
+            /* Factory shipping mode — appended so no existing ordinal shifts. */
+            SYSTEM_SHIP,         /* [BT_CMD_SYSTEM, BT_SYS_SHIP, 0x00] action QUERY|ARM|CANCEL */
         };
 
         DLLEXPORT UltimateFirmwareCommands();
@@ -295,6 +302,7 @@ namespace Mudra::Computation::Ultimate
                 case FirmwareCommand::SYSTEM_LICENSE_CLEAR: return { BT_CMD_SYSTEM, BT_SYS_LICENSE_CLEAR };
                 case FirmwareCommand::SYSTEM_TSYNC:         return { BT_CMD_SYSTEM, BT_SYS_TSYNC };
                 case FirmwareCommand::SYSTEM_LINKSTATS:     return { BT_CMD_SYSTEM, BT_SYS_LINKSTATS };
+                case FirmwareCommand::SYSTEM_SHIP:          return { BT_CMD_SYSTEM, BT_SYS_SHIP, 0x00 };
 
                 /* EMG */
                 case FirmwareCommand::ENABLE_EMG:  return { BT_CMD_EMG, BT_EMG_POWER, 0x00 };

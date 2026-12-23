@@ -1,4 +1,4 @@
-"""Device list UI and BLE/CDC scan/connect helpers (main window).
+"""Device list UI and BLE/CDC/Wi-Fi scan/connect helpers (main window).
 
 Any number of devices can be connected at once; each connected device gets
 its own window (device_window.py). Clicking a connected device's card brings
@@ -237,23 +237,26 @@ def _toggle_scan(state: AppState, transport: str) -> None:
     own toolbar button independently of the other transport's scan."""
     assert state.bridge is not None
     state.bridge.ensure_running()
-    label = "BLE" if transport == "ble" else "CDC"
-    now_scanning = not (state.ble_scanning if transport == "ble" else state.cdc_scanning)
-
-    if transport == "ble":
-        state.ble_scanning = now_scanning
-        btn = state.ble_scan_btn
-    else:
-        state.cdc_scanning = now_scanning
-        btn = state.cdc_scan_btn
+    label = {"ble": "BLE", "cdc": "CDC", "wifi": "Wi-Fi"}[transport]
+    now_scanning = not getattr(state, f"{transport}_scanning")
+    setattr(state, f"{transport}_scanning", now_scanning)
+    btn = getattr(state, f"{transport}_scan_btn")
     if btn is not None:
         btn.config(text=f"Stop {label} Scan" if now_scanning else f"{label} Scan")
 
     if now_scanning:
         if state.set_status is not None:
             state.set_status(f"Scanning for {label} devices...")
-        coro = state.mudra.scan_ble() if transport == "ble" else state.mudra.scan_cdc()
-        state.bridge.submit(coro)
+        coro = {"ble": state.mudra.scan_ble, "cdc": state.mudra.scan_cdc, "wifi": state.mudra.scan_wifi}[transport]()
+
+        async def _start() -> None:
+            try:
+                await coro
+            except OSError as exc:  # e.g. UDP 5001 held by another program
+                text = f"{label} scan failed: {exc}"
+                state.post_ui(lambda: state.set_status(text))
+
+        state.bridge.submit(_start())
         if transport == "cdc":
             # A band left in recovery by an interrupted update isn't a CDC
             # device; it gets its own card (recovery.py).
@@ -261,7 +264,7 @@ def _toggle_scan(state: AppState, transport: str) -> None:
     else:
         if state.set_status is not None:
             state.set_status(f"Stopping {label} scan...")
-        coro = state.mudra.stop_scan_ble() if transport == "ble" else state.mudra.stop_scan_cdc()
+        coro = {"ble": state.mudra.stop_scan_ble, "cdc": state.mudra.stop_scan_cdc, "wifi": state.mudra.stop_scan_wifi}[transport]()
         state.bridge.submit(coro)
         assert state.post_ui is not None
         state.post_ui(lambda: state.set_status(f"{label} scan stopped"))
@@ -273,6 +276,32 @@ def toggle_scan_ble(state: AppState) -> None:
 
 def toggle_scan_cdc(state: AppState) -> None:
     _toggle_scan(state, "cdc")
+
+
+def toggle_scan_wifi(state: AppState) -> None:
+    _toggle_scan(state, "wifi")
+
+
+def add_wifi_by_ip(state: AppState) -> None:
+    """Look up a Mudra Ultimate on Wi-Fi by IP (its beacon may not reach this
+    PC, or it may already be streaming); found bands join the device list."""
+    ip = (state.wifi_ip_var.get() if state.wifi_ip_var is not None else "").strip()
+    if not ip:
+        state.set_status("Enter the band's IP address first")
+        return
+    assert state.bridge is not None
+    state.bridge.ensure_running()
+    state.set_status(f"Looking for a Mudra on {ip}...")
+
+    async def _run() -> None:
+        try:
+            device = await state.mudra.find_wifi_device(ip)
+            text = f"Found {device.name} on {ip}" if device else f"No Mudra answered on {ip}"
+        except OSError as exc:  # e.g. not an IP address
+            text = f"Wi-Fi lookup of {ip} failed: {exc}"
+        state.post_ui(lambda: state.set_status(text))
+
+    state.bridge.submit(_run())
 
 
 def find_connected_devices(state: AppState) -> None:

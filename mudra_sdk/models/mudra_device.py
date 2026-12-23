@@ -1,5 +1,6 @@
 import asyncio
 import struct
+import dataclasses
 from dataclasses import dataclass
 from typing import Callable, List, Optional, Tuple
 from bleak.backends.device import BLEDevice
@@ -8,6 +9,8 @@ from mudra_sdk.models.data_recorder import DataRecorder
 from mudra_sdk.models.license_manager import LicenseManager
 from mudra_sdk.models.packet_loss_detector import PacketLossWindow
 from mudra_sdk.models.cdc_device import CdcDevice
+from mudra_sdk.models.wifi_device import WifiDevice
+import mudra_sdk.models.ultimate_wifi_link as uwl
 from mudra_sdk.models.enums import (
     BtCmdId,
     BtCmdStatus,
@@ -151,6 +154,18 @@ class LicenseDeviceInfo:
 
 
 @dataclass
+class LicenseExpiry:
+    """Unsolicited ``BT_SYS_LICENSE_EXPIRED`` push (CDC: ``LICENSE_EXPIRED``):
+    a paid licence lapsed while the band was running. By the time this
+    arrives the band is FREE tier and is stopping every sensor (and any SD
+    recording) and resetting their configs to the FREE defaults; each of
+    those changes follows as its usual status push."""
+
+    expired_tier: LicenseTier  # the tier the expired token carried
+    expires_at: int            # the token's expiry, epoch seconds
+
+
+@dataclass
 class FirmwareVersion:
     """Firmware ``BT_SYS_VERSION`` reply — ``[maj, min, patch, tweak]``, one
     raw byte each (see ``bt_command_manager.c``'s ``handle_system()``,
@@ -176,6 +191,7 @@ OnCommandErrorReceivedCallback = Callable[[BtCmdId, BtCmdStatus], None]
 OnPingResponseCallback = Callable[[], None]
 OnLicenseDeviceInfoReceivedCallback = Callable[[LicenseDeviceInfo], None]
 OnFirmwareVersionReceivedCallback = Callable[[FirmwareVersion], None]
+OnLicenseExpiredCallback = Callable[[LicenseExpiry], None]
 
 
 class MudraDevice(BLEDevice):
@@ -204,20 +220,29 @@ class MudraDevice(BLEDevice):
     # through it too.
     EMG_ODR_ENUM = ProEMGODR
 
-    def __init__(self, ble_device: Optional[BLEDevice] = None, cdc_device: Optional[CdcDevice] = None):
-        if (ble_device is None) == (cdc_device is None):
-            raise ValueError("MudraDevice requires exactly one of ble_device or cdc_device")
+    def __init__(
+        self,
+        ble_device: Optional[BLEDevice] = None,
+        cdc_device: Optional[CdcDevice] = None,
+        wifi_device: Optional[WifiDevice] = None,
+    ):
+        if sum(d is not None for d in (ble_device, cdc_device, wifi_device)) != 1:
+            raise ValueError("MudraDevice requires exactly one of ble_device, cdc_device or wifi_device")
 
         self.model: MudraModel = self.MODEL
+        self._cdc_device = cdc_device
+        self._wifi_device = wifi_device
 
         if cdc_device is not None:
             super().__init__(cdc_device.address, cdc_device.name, None)
             self.transport = "cdc"
-            self._cdc_device = cdc_device
+        elif wifi_device is not None:
+            # Mudra Ultimate's on-board Wi-Fi (models/ultimate_wifi_link.py).
+            super().__init__(wifi_device.address, wifi_device.name, None)
+            self.transport = "wifi"
         else:
             super().__init__(ble_device.address, ble_device.name, ble_device.details)
             self.transport = "ble"
-            self._cdc_device = None
 
         # Initialize characteristic status
         self._characteristic_status = {
@@ -277,6 +302,7 @@ class MudraDevice(BLEDevice):
         self._on_ping_response: Optional[OnPingResponseCallback] = None
         self._on_license_device_info: Optional[OnLicenseDeviceInfoReceivedCallback] = None
         self._on_firmware_version: Optional[OnFirmwareVersionReceivedCallback] = None
+        self._on_license_expired: Optional[OnLicenseExpiredCallback] = None
 
         ### ----------------------- Packet-loss windows (one per sensor) ------ ###
         # Cumulative counting itself (raw, scale-free) lives in the native
@@ -322,6 +348,8 @@ class MudraDevice(BLEDevice):
         server and sends it to this device; if signed out, does nothing.
         Never raises — a licensing hiccup must not fail a connection that
         already succeeded."""
+        if self.transport == "wifi":
+            return  # LICENSE is refused over Wi-Fi (USB only on the band)
         try:
             from .. import auth
             await auth.provision_device(self)
@@ -333,6 +361,8 @@ class MudraDevice(BLEDevice):
         :mod:`mudra_sdk.auth`): if signed in, sends the account's uref to
         this device as its user_id; if signed out, does nothing. Never
         raises — same reasoning as :meth:`_provision_license`."""
+        if self.transport == "wifi":
+            return  # USER_ID is refused over Wi-Fi (USB only on the band)
         try:
             from .. import auth
             await auth.provision_user_id(self)
@@ -375,6 +405,7 @@ class MudraDevice(BLEDevice):
         self._on_ping_response = None
         self._on_license_device_info = None
         self._on_firmware_version = None
+        self._on_license_expired = None
         for data_type in FirmwareDataType:
             self._computation_wrapper.reset_packet_loss_stats(data_type.value)
         self._emg_packet_loss.reset()
@@ -458,6 +489,36 @@ class MudraDevice(BLEDevice):
 
     def on_firmware_version_received(self, status: bytes) -> None:
         self._parse_firmware_version(status)
+
+    def on_license_expired_received(self, data: bytes) -> None:
+        # [0xF0, 0x00, 0x0B, expired_tier, expires_at u32 LE]
+        if len(data) != 8:
+            logger.warning(f"License expired: bad frame len={len(data)} data={data.hex(' ')}")
+            return
+        tier_raw = data[3]
+        (expires_at,) = struct.unpack("<I", data[4:8])
+        tier = LicenseTier.from_value(tier_raw)
+        if tier is None:
+            logger.warning(f"License expired: unknown tier={tier_raw} data={data.hex(' ')}")
+            return
+        logger.warning(
+            f"License expired: {tier.name} token lapsed at {expires_at}; device is FREE, "
+            f"sensors stopped and configs reset to FREE defaults"
+        )
+        # Keep get_license_device_info() honest until the host re-reads it —
+        # the push itself says the token is no longer valid and the tier is FREE.
+        if self._license_device_info is not None:
+            self._license_device_info = dataclasses.replace(
+                self._license_device_info, tier=LicenseTier.FREE, valid=False, expires_at=expires_at
+            )
+        if self._on_license_expired:
+            self._on_license_expired(LicenseExpiry(expired_tier=tier, expires_at=expires_at))
+
+    def on_wifi_frame_received(self, data: bytes) -> None:
+        """BLE 0xB0 frame. Wi-Fi is Mudra Ultimate only; see MudraUltimate."""
+
+    def on_wifi_line(self, line: str) -> None:
+        """CDC ``WIFI...`` line. Wi-Fi is Mudra Ultimate only; see MudraUltimate."""
 
     def _status_payload(self, data: bytes, expected_len: int) -> Optional[bytes]:
         """Return payload after ``[0xF0, cmd_id, feature]`` if length matches STATUS size."""
@@ -720,7 +781,7 @@ class MudraDevice(BLEDevice):
         if enable:
             self._computation_wrapper.reset_packet_loss_stats(FirmwareDataType.emg.value)
             self._emg_packet_loss.reset()
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.emgTestMode, 1 if enable else 0)
             return
         await self.send_command(fp.set_power(self.CMD.emgTestMode, enable))
@@ -733,7 +794,7 @@ class MudraDevice(BLEDevice):
         if enable:
             self._computation_wrapper.reset_packet_loss_stats(FirmwareDataType.imuH.value)
             self._h_imu_packet_loss.reset()
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.hImuTestMode, 1 if enable else 0)
             return
         await self.send_command(fp.set_power(self.CMD.hImuTestMode, enable))
@@ -745,7 +806,7 @@ class MudraDevice(BLEDevice):
         if enable:
             self._computation_wrapper.reset_packet_loss_stats(FirmwareDataType.imuF.value)
             self._f_imu_packet_loss.reset()
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.fImuTestMode, 1 if enable else 0)
             return
         await self.send_command(fp.set_power(self.CMD.fImuTestMode, enable))
@@ -761,7 +822,7 @@ class MudraDevice(BLEDevice):
             self._computation_wrapper.reset_packet_loss_stats(data_type.value)
             window.reset()
         cmd = self._ppg_cmd(sensor, "TestMode")
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(cmd, 1 if enable else 0)
             return
         await self.send_command(fp.set_power(cmd, enable))
@@ -963,6 +1024,14 @@ class MudraDevice(BLEDevice):
     ) -> None:
         self._on_firmware_version = callback
 
+    async def set_on_license_expired(
+        self, callback: Optional[OnLicenseExpiredCallback]
+    ) -> None:
+        """Unsolicited: a paid licence lapsed while connected (see
+        :class:`LicenseExpiry`). Arrives BEFORE the sensor status pushes it
+        causes, over BLE and CDC alike. Not fired for :meth:`clear_license`."""
+        self._on_license_expired = callback
+
     ### ----------------------- Delegate Methods ----------------------- ###
 
     def on_characteristic_discovered(self, characteristic_uuid: MudraCharacteristicUUID):
@@ -1042,6 +1111,9 @@ class MudraDevice(BLEDevice):
     def is_on_license_device_info_received_callback_set(self) -> bool:
         return self._on_license_device_info is not None
 
+    def is_on_license_expired_callback_set(self) -> bool:
+        return self._on_license_expired is not None
+
     def is_on_firmware_version_received_callback_set(self) -> bool:
         return self._on_firmware_version is not None
 
@@ -1087,8 +1159,19 @@ class MudraDevice(BLEDevice):
         await mudraModule.Mudra().send_general_command(self, payload)
 
     def as_cdc_device(self) -> Optional[CdcDevice]:
-        """Round-trip back into the ``CdcDevice`` this was created from (``None`` for BLE)."""
+        """Round-trip back into the ``CdcDevice`` this was created from (``None`` for BLE and Wi-Fi)."""
         return self._cdc_device
+
+    def as_wifi_device(self) -> Optional[WifiDevice]:
+        """Round-trip back into the ``WifiDevice`` this was created from (``None`` for BLE and USB)."""
+        return self._wifi_device
+
+    @property
+    def speaks_ascii(self) -> bool:
+        """True when commands go as ASCII CONFIG-port lines rather than binary
+        BLE frames: USB-CDC (``transport == "cdc"``) and Mudra Ultimate's
+        Wi-Fi (``"wifi"``), which carries the same grammar over UDP."""
+        return self.transport in ("cdc", "wifi")
 
     # ---- CDC ASCII command helpers ------------------------------------------ #
 
@@ -1124,7 +1207,35 @@ class MudraDevice(BLEDevice):
         """Write `token` verbatim (a resolved status/power/action command —
         e.g. ``"EMG?"``, ``"EMG_ON"``, ``"PPG_H_CLEAR"`` — that needs no
         further suffix)."""
-        await mudraModule.Mudra().send_cdc_command(self, token)
+        reply = await mudraModule.Mudra().send_cdc_command(self, token)
+        if self.transport == "wifi":
+            await self._wifi_refresh_status(token, reply)
+
+    # Status query per sensor, by command prefix ("PPG_H" before "PPG").
+    _STATUS_QUERY_BY_PREFIX = (
+        ("H_IMU", "H_IMU?"),
+        ("F_IMU", "F_IMU?"),
+        ("PPG_H", "PPG_H?"),
+        ("PPG_F", "PPG_F?"),
+        ("EMG", "EMG?"),
+    )
+
+    async def _wifi_refresh_status(self, token: str, reply: str) -> None:
+        """Over USB the band pushes an ``EMG 1 2000 24``-style status line
+        whenever a sensor's state changes; over Wi-Fi it doesn't (those
+        pushes go to USB only). So after a sensor command the band accepted,
+        ask for that sensor's status: the reply feeds the same status
+        callbacks the push would (and rescales the parser after an IMU range
+        change)."""
+        word = token.split()[0] if token.split() else ""
+        if word.endswith("?") or not uwl.reply_ok(reply):
+            return
+        for prefix, query in self._STATUS_QUERY_BY_PREFIX:
+            if word == prefix or word.startswith(prefix + "_"):
+                if word.endswith(("_HEALTH", "_RD", "_ID")):
+                    return
+                await mudraModule.Mudra().send_cdc_command(self, query)
+                return
 
     async def _cdc_command(self, cmd, value=None) -> None:
         """Resolve `cmd`'s token and send it: appends `value` for a SET, or
@@ -1176,7 +1287,7 @@ class MudraDevice(BLEDevice):
     # ---- System / ping (0x00) ---------------------------------------------- #
 
     async def ping(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             # CDC has no PING token; substitute the CDC? handshake as a
             # round-trip probe (fires on_ping_response_received on success).
             await mudraModule.Mudra().send_cdc_ping(self)
@@ -1184,7 +1295,7 @@ class MudraDevice(BLEDevice):
         await self.send_command(bytes(self.CMD.systemPing.id))
 
     async def get_device_info(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.systemDeviceInfo)
             return
         await self.send_command(bytes(self.CMD.systemDeviceInfo.id))
@@ -1230,7 +1341,7 @@ class MudraDevice(BLEDevice):
         re-encodes it into that same binary shape before handing it to
         `_parse_firmware_version` — see the `_VERSION_LINE_RE` comment there.
         """
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_send(self._cdc_token(self.CMD.systemVersion))
             return
         await self.send_command(bytes(self.CMD.systemVersion.id))
@@ -1251,17 +1362,18 @@ class MudraDevice(BLEDevice):
         )
 
     async def apply_license(self, token_hex: str) -> None:
-        """Apply a license token, as hex: 88 bytes (v1, 13-character serial)
-        or 90 bytes (v2, 15-character serial, Mudra Ultimate 1.1.0 and
-        later). The device checks it; the result comes back as a command
+        """Apply a license token, as hex: 80 bytes (v3 — what the server
+        issues for every device; its serial field is the 5-digit serial
+        number the device binds on). Legacy 88-byte v1 / 90-byte v2 tokens
+        are also accepted by the device. The device checks it; the result comes back as a command
         error, or as a refreshed :meth:`get_license_device_info`.
 
         Over USB, Mudra Ultimate 1.1.0 answers ``LICENSE`` only once the
         token is stored, so this waits for that reply (up to 5 s) — a
         :meth:`get_device_info` right after then sees the new tier."""
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             token = f"{self._cdc_token(self.CMD.systemLicenseSet)} {token_hex}"
-            reply = await mudraModule.Mudra().send_cdc_command(self, token, until="LICENSE", timeout=5.0)
+            reply = await mudraModule.Mudra().send_cdc_command(self, token, until="LICENSE ", timeout=5.0)
             if not reply:
                 logger.warning("No LICENSE reply within 5 s; the device may still be applying it")
             return
@@ -1277,7 +1389,7 @@ class MudraDevice(BLEDevice):
         """
         if len(user_id) != fp.USER_ID_LEN:
             raise ValueError(f"user_id must be exactly {fp.USER_ID_LEN} bytes, got {len(user_id)}")
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_send(f"USER_ID {user_id.hex()}")
             return
         tmpl = bytearray(self.CMD.systemUserIdSet.id)
@@ -1286,7 +1398,7 @@ class MudraDevice(BLEDevice):
 
     async def clear_license(self) -> None:
         """Clear the device's license (drop to FREE) over the connected transport."""
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_send(self._cdc_token(self.CMD.systemLicenseClear))
             return
         await self.send_command(bytes(self.CMD.systemLicenseClear.id))
@@ -1297,13 +1409,13 @@ class MudraDevice(BLEDevice):
         """`odr` must come from `self.EMG_ODR_ENUM` (ProEMGODR on MudraPro,
         UltimateEMGODR on MudraUltimate) — the two products' EMG AFEs
         support different discrete rate sets."""
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.emgOdr, odr.value_int)
             return
         await self.send_command(fp.set_u16(self.CMD.emgOdr, odr.value_int))
 
     async def get_emg_odr(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.emgOdr)
             return
         await self.send_command(fp.get_paired(self.CMD.emgOdr))
@@ -1311,25 +1423,25 @@ class MudraDevice(BLEDevice):
     async def set_emg_res(self, res: EmgRes) -> None:
         # Update parser immediately so in-flight DATA uses the new stride.
         self._computation_wrapper.set_parser_emg_resolution(res.bits)
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.emgRes, res.bits)
             return
         await self.send_command(fp.set_u8(self.CMD.emgRes, res.bits))
 
     async def get_emg_res(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.emgRes)
             return
         await self.send_command(fp.get_paired(self.CMD.emgRes))
 
     async def get_emg_res_max(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.emgResMax)
             return
         await self.send_command(fp.get_standalone(self.CMD.emgResMax))
 
     async def get_emg_status(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_send(self._cdc_token(self.CMD.emgStatus))
             return
         await self.send_command(bytes(self.CMD.emgStatus.id))
@@ -1337,13 +1449,13 @@ class MudraDevice(BLEDevice):
     # ---- Hand IMU config (0x20) ------------------------------------------- #
 
     async def set_h_imu_odr(self, odr: IMUODR) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.hImuOdr, odr.value_int)
             return
         await self.send_command(fp.set_u16(self.CMD.hImuOdr, odr.value_int))
 
     async def get_h_imu_odr(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.hImuOdr)
             return
         await self.send_command(fp.get_paired(self.CMD.hImuOdr))
@@ -1353,13 +1465,13 @@ class MudraDevice(BLEDevice):
         ``set_on_command_error_received``): disable it, set, re-enable. The
         parser rescales when the device confirms with its IMU status push, not
         here -- a refused change must not rescale data still at the old range."""
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.hImuAcc, range_g)
             return
         await self.send_command(fp.set_u8(self.CMD.hImuAcc, range_g))
 
     async def get_h_imu_acc(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.hImuAcc)
             return
         await self.send_command(fp.get_paired(self.CMD.hImuAcc))
@@ -1369,31 +1481,31 @@ class MudraDevice(BLEDevice):
         ``set_on_command_error_received``): disable it, set, re-enable. The
         parser rescales when the device confirms with its IMU status push, not
         here -- a refused change must not rescale data still at the old range."""
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.hImuGyr, range_dps)
             return
         await self.send_command(fp.set_u16(self.CMD.hImuGyr, range_dps))
 
     async def get_h_imu_gyr(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.hImuGyr)
             return
         await self.send_command(fp.get_paired(self.CMD.hImuGyr))
 
     async def get_h_imu_acc_res(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.hImuAccRes)
             return
         await self.send_command(fp.get_standalone(self.CMD.hImuAccRes))
 
     async def get_h_imu_gyr_res(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.hImuGyrRes)
             return
         await self.send_command(fp.get_standalone(self.CMD.hImuGyrRes))
 
     async def get_h_imu_status(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_send(self._cdc_token(self.CMD.hImuStatus))
             return
         await self.send_command(bytes(self.CMD.hImuStatus.id))
@@ -1401,13 +1513,13 @@ class MudraDevice(BLEDevice):
     # ---- Finger IMU config (0x30) ----------------------------------------- #
 
     async def set_f_imu_odr(self, odr: IMUODR) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.fImuOdr, odr.value_int)
             return
         await self.send_command(fp.set_u16(self.CMD.fImuOdr, odr.value_int))
 
     async def get_f_imu_odr(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.fImuOdr)
             return
         await self.send_command(fp.get_paired(self.CMD.fImuOdr))
@@ -1417,13 +1529,13 @@ class MudraDevice(BLEDevice):
         ``set_on_command_error_received``): disable it, set, re-enable. The
         parser rescales when the device confirms with its IMU status push, not
         here -- a refused change must not rescale data still at the old range."""
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.fImuAcc, range_g)
             return
         await self.send_command(fp.set_u8(self.CMD.fImuAcc, range_g))
 
     async def get_f_imu_acc(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.fImuAcc)
             return
         await self.send_command(fp.get_paired(self.CMD.fImuAcc))
@@ -1433,31 +1545,31 @@ class MudraDevice(BLEDevice):
         ``set_on_command_error_received``): disable it, set, re-enable. The
         parser rescales when the device confirms with its IMU status push, not
         here -- a refused change must not rescale data still at the old range."""
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.fImuGyr, range_dps)
             return
         await self.send_command(fp.set_u16(self.CMD.fImuGyr, range_dps))
 
     async def get_f_imu_gyr(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.fImuGyr)
             return
         await self.send_command(fp.get_paired(self.CMD.fImuGyr))
 
     async def get_f_imu_acc_res(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.fImuAccRes)
             return
         await self.send_command(fp.get_standalone(self.CMD.fImuAccRes))
 
     async def get_f_imu_gyr_res(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(self.CMD.fImuGyrRes)
             return
         await self.send_command(fp.get_standalone(self.CMD.fImuGyrRes))
 
     async def get_f_imu_status(self) -> None:
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_send(self._cdc_token(self.CMD.fImuStatus))
             return
         await self.send_command(bytes(self.CMD.fImuStatus.id))
@@ -1487,14 +1599,14 @@ class MudraDevice(BLEDevice):
 
     async def _ppg_set_value(self, sensor: str, op: str, value: int, u16: bool) -> None:
         cmd = self._ppg_cmd(sensor, op)
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(cmd, value)
             return
         await self.send_command(fp.set_u16(cmd, value) if u16 else fp.set_u8(cmd, value))
 
     async def _ppg_get_value(self, sensor: str, op: str) -> None:
         cmd = self._ppg_cmd(sensor, op)
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_command(cmd)
             return
         await self.send_command(fp.get_paired(cmd))
@@ -1502,7 +1614,7 @@ class MudraDevice(BLEDevice):
     async def _ppg_set_channel(self, sensor: str, op: str, ch: int, a: int, b: int) -> None:
         self._check_ppg_channel(ch)
         cmd = self._ppg_cmd(sensor, op)
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_send(f"{self._cdc_token(cmd)} {ch} {a} {b}")
             return
         await self.send_command(fp.ppg_channel_set(cmd, ch, a, b))
@@ -1510,21 +1622,21 @@ class MudraDevice(BLEDevice):
     async def _ppg_get_channel(self, sensor: str, op: str, ch: int) -> None:
         self._check_ppg_channel(ch)
         cmd = self._ppg_cmd(sensor, op)
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_send(f"{self._cdc_token(cmd)}? {ch}")
             return
         await self.send_command(fp.ppg_channel_get(cmd, ch))
 
     async def _ppg_clear(self, sensor: str) -> None:
         cmd = self._ppg_cmd(sensor, "Clear")
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_send(self._cdc_token(cmd))
             return
         await self.send_command(fp.ppg_clear(cmd))
 
     async def _ppg_get_status(self, sensor: str) -> None:
         cmd = self._ppg_cmd(sensor, "Status")
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             await self._cdc_send(self._cdc_token(cmd))
             return
         await self.send_command(bytes(cmd.id))
@@ -1702,7 +1814,7 @@ class MudraDevice(BLEDevice):
         for label, flag in flags:
             if flag not in (True, False):
                 raise TypeError(f"{label} must be a bool, got {flag!r}")
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             self.on_command_error_received(BtCmdId.STORAGE, BtCmdStatus.ERR_UNKNOWN)
             return
         if not 0 <= duration_min <= _STORAGE_RECORD_DURATION_MAX_MIN:
@@ -1742,14 +1854,14 @@ class MudraDevice(BLEDevice):
 
     async def get_storage_record_state(self) -> None:
         """Query SD recording state; reply arrives via record-state callback."""
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             self.on_command_error_received(BtCmdId.STORAGE, BtCmdStatus.ERR_UNKNOWN)
             return
         await self.send_command(fp.get_standalone(self.CMD.storageRecordState))
 
     async def get_storage_next_file_num(self) -> None:
         """Query first free ``REC_<n>.csv`` file number; reply via next-file callback."""
-        if self.transport == "cdc":
+        if self.speaks_ascii:
             self.on_command_error_received(BtCmdId.STORAGE, BtCmdStatus.ERR_UNKNOWN)
             return
         await self.send_command(fp.get_standalone(self.CMD.storageNextFileNum))

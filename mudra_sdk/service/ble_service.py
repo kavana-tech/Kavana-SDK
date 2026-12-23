@@ -201,6 +201,17 @@ class BleService:
                 self._delegate.on_device_info_received(device.address, bytes(data))
             case FirmwareCallbacks.SYSTEM_VERSION:
                 self._delegate.on_firmware_version_received(device.address, bytes(data))
+            case FirmwareCallbacks.LICENSE_EXPIRED:
+                # [0xF0, 0x00, 0x0B, expired_tier, expires_at u32 LE] — unsolicited
+                self._delegate.on_license_expired_received(device.address, bytes(data))
+            case _ if (
+                len(data) >= 3
+                and data[0] == cmdType.BT_CMD_RESPONSE_HEADER.value_int
+                and data[1] == BtCmdId.WIFI.value_int
+            ):
+                # Mudra Ultimate Wi-Fi (0xB0): OK acks included, since a
+                # credential request's caller waits for its result.
+                self._delegate.on_wifi_frame_received(device.address, bytes(data))
             case _:
                 # Status-only reply: [0xF0, cmd_id, status]
                 # Covers SET/POWER acks for EMG/IMU/PPG_H/PPG_F/… and RECORD_SET errors.

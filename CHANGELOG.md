@@ -2,6 +2,94 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
+### Added
+
+- `device.set_on_license_expired(callback)` — called with a `LicenseExpiry`
+  (`.expired_tier`, `.expires_at`) when a paid license runs out while the band
+  is connected, over BLE or USB. The band then stops every sensor and any SD
+  recording and resets the sensor settings to the FREE defaults; those changes
+  arrive through the usual status callbacks right after. Needs firmware that
+  sends the expiry notice: Mudra Pro 2.0.2.8, Mudra Ultimate 1.1.0.0. See
+  [Callbacks](docs/CALLBACKS.md).
+- mudra_connect shows a warning and refreshes the license and sensor indicators
+  when the license expires.
+- **Mudra Ultimate on-board Wi-Fi (preview).** With Mudra Ultimate firmware
+  1.1.0.0, `MudraUltimate` gains
+  `get_wifi_status()`, `set_wifi_network()`, `set_wifi_power()`,
+  `clear_wifi_network()`, the `wifi_status` property and
+  `set_on_wifi_status()`, over USB and BLE; and, USB only,
+  `get_wifi_board()`, `get_wifi_module()`, `set_wifi_module()` and
+  `get_wifi_irq()`. Over BLE, setting or clearing credentials needs a bonded
+  link. Mudra Connect has a new **Wi-Fi** tab for Ultimate devices. See
+  [Connection §9](docs/CONNECTION.md#9-wi-fi-mudra-ultimate-preview).
+- **Connecting to a Mudra Ultimate over Wi-Fi (preview).** A third transport,
+  `transport == "wifi"`: `Mudra.scan_wifi()` / `stop_scan_wifi()` hear the
+  band's beacons, `Mudra.find_wifi_device(ip)` looks one up by IP, then
+  `connect()`, the usual sensor callbacks and `disconnect()` work as over USB;
+  `Mudra.get_wifi_link_stats()` counts datagrams received, lost and late per
+  sensor. Mudra Connect gains **Wi-Fi Scan** and **Add Wi-Fi by IP**. Needs firmware
+  1.1.0.0; see
+  [Connection §9](docs/CONNECTION.md#connecting-over-wi-fi).
+- **Mudra Ultimate shipping mode (preview).** `MudraUltimate` gains
+  `arm_ship_mode()` and `cancel_ship_mode()`, over USB and BLE. They send the
+  command only; a refusal arrives through the command-error callback. The
+  command is `SYSTEM_SHIP` in the native command table
+  (`UltimateFirmwareCommand.systemShip`), so it needs the rebuilt native
+  library. Arming
+  stops battery charging, and the band powers down into shipping mode when the
+  USB cable is next unplugged; over BLE, a band on battery ships at once.
+  Mudra Connect has **Arm / Cancel Shipping Mode** buttons on an Ultimate's
+  **Advanced** tab. Needs firmware 1.1.0.0, and is not yet confirmed on a band;
+  see
+  [Connection §10](docs/CONNECTION.md#10-shipping-mode-mudra-ultimate-usb-and-ble).
+
+### Changed
+
+- Supported Mudra Ultimate firmware is now **1.1.0.0** — see [Firmware compatibility](docs/supported_devices.md#firmware-compatibility).
+- Supported Mudra Pro firmware is now **2.0.2.8** — see [Firmware compatibility](docs/supported_devices.md#firmware-compatibility).
+- The license token is now the 80-byte **v3** format: its serial field is just
+  the device's 5-digit serial number, which the firmware binds on. The server
+  issues v3 for both products; the SDK relays whatever the server returns, so no
+  SDK logic changed. **Firmware dependency:** v3 needs firmware built with it
+  (Mudra Pro 2.0.2.8, Mudra Ultimate 1.1.0.0); an older band rejects a v3
+  token and stays FREE until updated.
+- License provisioning now sends the device's serial with the token request,
+  so the token is bound to that device (to the last 5 digits of its serial —
+  one rule for Mudra Pro and both Mudra Ultimate serial formats). Until now no
+  serial was sent and every token was an "any device" token. The SDK waits up
+  to 3 s for the device's `DEVICE_INFO` reply to learn the serial; a device
+  whose serial can't be read, or reads `N/A`, is no longer licensed.
+  **Firmware dependency:** the last-5-digit bind needs firmware that has it.
+  On Mudra Ultimate firmware up to 1.0.4.1, a unit with a 15-character serial
+  fails the bind (that firmware compares the whole serial) and stays FREE
+  until updated; 13-character Ultimate units and Mudra Pro units still bind.
+- A license renewal is attempted at most once a minute, so a token the
+  device refuses no longer triggers back-to-back renewal requests.
+
+### Fixed
+
+- Over USB, status notices the band sends on its own between commands (for
+  example a sensor switching off) are now delivered to your callbacks; they
+  used to be discarded unless they arrived during a command.
+
+### Documentation
+
+- Release notes for 0.8.0 in `docs/release_notes/0.8.0.md`, now the site's
+  "What's new" page.
+- Mudra Ultimate's status LED table lists every state with its wire ID and an
+  animated preview: the firmware-update state `DFU` (11, constant purple),
+  `EEPROM_UNINIT` (12, fast red blink) and the Wi-Fi states `WIFI_TRYING` (13,
+  blinking yellow), `WIFI_CONNECTED` (14, blinking green) and `WIFI_FAULT`
+  (15, blinking red), with which Wi-Fi `state` lights which. It used to say
+  Ultimate had no firmware-update LED. See
+  [supported_devices.md](docs/supported_devices.md#mudra-ultimate).
+- [CONNECTION.md §6](docs/CONNECTION.md#what-the-led-shows-during-an-update)
+  shows the LED at each `DfuStage` of a Mudra Ultimate update, and what an
+  unplugged cable leaves behind at each stage: old firmware still running, or
+  recovery mode waiting for the update to be run again.
+
 ## [0.7.0] - 2026-12-06
 
 ### Changed

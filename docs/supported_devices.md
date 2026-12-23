@@ -36,12 +36,12 @@ everything but the extras below.
 
 <!-- firmware-versions:table -->
 
-This SDK version (**0.7.0**) supports:
+This SDK version (**0.8.0**) supports:
 
 | Model | Firmware |
 |---|---|
-| Mudra Pro | 2.0.2.7 |
-| Mudra Ultimate | 1.0.4.1 |
+| Mudra Pro | 2.0.2.8 |
+| Mudra Ultimate | 1.1.0.0 |
 
 <!-- /firmware-versions -->
 
@@ -67,7 +67,9 @@ see [CONNECTION.md §6](CONNECTION.md#6-firmware-update-dfu-usb-only).
 
 **Purple LED during a firmware update (Mudra Ultimate 1.0.4).** The LED is
 constant purple once the band accepts the update, **glows** purple while the
-band waits in recovery, and is constant again while the image is uploaded.
+band waits in recovery, and is constant again while the image is uploaded. See
+[Status LED → Mudra Ultimate](#mudra-ultimate) and
+[CONNECTION.md §6](CONNECTION.md#what-the-led-shows-during-an-update).
 
 **No finger IMU on Mudra Pro** — Mudra Pro firmware has no finger (ring)
 IMU: those pins are used by the SD-card slot. Enabling the finger IMU
@@ -85,6 +87,7 @@ BLE, `BtCmdStatus.ERR_UNKNOWN` over USB-CDC.
 | Packet-loss test mode | `set_emg_test_mode` / `set_h_imu_test_mode` / `set_f_imu_test_mode` / `set_ppg_h_test_mode` / `set_ppg_f_test_mode` — firmware-side counter overlay per sensor (see [SENSORS.md §4](SENSORS.md#4-packet-loss-test-mode)) | Same methods; needs firmware newer than 1.0.3.8 |
 | EMG bench self-test | Not present | `set_emg_test(mode)` (input-mux self-test: normal / test signal / inputs shorted / temp sensor / supply monitor), `set_emg_channel_mask(mask)`, `set_emg_rld(enable)`, `emg_isolate()` — see `mudra_sdk/models/mudra_ultimate.py` |
 | Host clock-sync / link stats | Not present | `get_tsync()` (echoes the firmware's 64-bit GRTC cycle counter), `get_linkstats()` (BLE notification-drop stats + connection params, BLE-only) — both replies currently appear only in the SDK's debug log; no callback receives them |
+| Shipping mode | Not present | `arm_ship_mode()`, `cancel_ship_mode()` — send-only, USB and BLE, not Wi-Fi; needs firmware 1.1.0.0; see [CONNECTION.md §10](CONNECTION.md#10-shipping-mode-mudra-ultimate-usb-and-ble) |
 
 `device.EMG_ODR_ENUM` always points at the right enum for whichever model
 `device` actually is, so generic code can pick a rate without an
@@ -161,29 +164,73 @@ Listed highest priority first:
 
 ### Mudra Ultimate
 
-Same state machine and priorities, **except**: no `DFU_ACTIVE` (this
-firmware has no DFU/MCUmgr LED hook), and what Mudra Pro calls a single
-`ERROR` state is split into two:
+The same state machine, with more states. Listed highest priority first; the
+previews replay the firmware's timing (their colours approximate the
+`(R, G, B)` values — they aren't photographs):
 
-| State | ID | Priority | Color (R,G,B) | Animation | Shown when |
-|---|---|---|---|---|---|
-| `CHARGE_FAULT` | 9 | 72 | (100, 0, 0) red | constant | charger attached but refusing to charge |
-| `BATTERY_LOW` | 10 | 55 | (100, 0, 0) red | pulse | battery SOC ≤ 15% (clears at ≥ 20%, hysteresis) |
+| Look | State | ID | Priority | Color (R,G,B) | Animation | Shown when |
+|:---:|---|:---:|:---:|---|---|---|
+| <img src="_static/led_renders/ultimate/dfu.svg" width="40" style="min-width:40px" alt="constant purple"> | `DFU` | 11 | 80 | (100, 0, 100) purple | constant | the band accepted a firmware update and is restarting into its recovery mode — see [CONNECTION.md §6](CONNECTION.md#what-the-led-shows-during-an-update) |
+| <img src="_static/led_renders/ultimate/startup.svg" width="40" style="min-width:40px" alt="white fade"> | `STARTUP` | 1 | 75 | (50, 100, 85) white | one-shot fade | boot (runs to completion before lower states) |
+| <img src="_static/led_renders/ultimate/eeprom_uninit.svg" width="40" style="min-width:40px" alt="fast red blink"> | `EEPROM_UNINIT` | 12 | 74 | (100, 0, 0) red | **fast** blink, 125/125 ms | the band's ID memory was never programmed: no serial number and no license. Needs factory service |
+| <img src="_static/led_renders/ultimate/charge_fault.svg" width="40" style="min-width:40px" alt="constant red"> | `CHARGE_FAULT` | 9 | 72 | (100, 0, 0) red | constant | charger attached but refusing to charge |
+| <img src="_static/led_renders/ultimate/battery_full.svg" width="40" style="min-width:40px" alt="constant blue"> | `BATTERY_FULL` | 8 | 70 | (0, 10, 100) blue+green | constant | charger attached, charge complete |
+| <img src="_static/led_renders/ultimate/charging.svg" width="40" style="min-width:40px" alt="pulsing blue"> | `CHARGING` | 7 | 60 | (0, 10, 100) blue+green | pulse | charging |
+| <img src="_static/led_renders/ultimate/battery_low.svg" width="40" style="min-width:40px" alt="pulsing red"> | `BATTERY_LOW` | 10 | 55 | (100, 0, 0) red | pulse | battery SOC ≤ 15% (clears at ≥ 20%, hysteresis) |
+| <img src="_static/led_renders/ultimate/streaming.svg" width="40" style="min-width:40px" alt="constant teal"> | `STREAMING` | 6 | 50 | (0, 100, 100) teal | constant | a sensor is streaming data |
+| <img src="_static/led_renders/ultimate/sensor_on.svg" width="40" style="min-width:40px" alt="constant green"> | `SENSOR_ON` | 5 | 40 | (0, 100, 0) green | constant | a sensor is on but not streaming |
+| <img src="_static/led_renders/ultimate/wifi_fault.svg" width="40" style="min-width:40px" alt="blinking red"> | `WIFI_FAULT` | 15 | 36 | (100, 0, 0) red | blink, 500/500 ms | Wi-Fi: wrong passphrase (`auth_fail`) or Wi-Fi hardware fault (`hw_fault`) |
+| <img src="_static/led_renders/ultimate/wifi_connected.svg" width="40" style="min-width:40px" alt="blinking green"> | `WIFI_CONNECTED` | 14 | 35 | (0, 100, 0) green | blink, 500/500 ms | Wi-Fi connected, with an IP address |
+| <img src="_static/led_renders/ultimate/wifi_trying.svg" width="40" style="min-width:40px" alt="blinking yellow"> | `WIFI_TRYING` | 13 | 34 | (100, 100, 0) yellow | blink, 500/500 ms | Wi-Fi starting, listening for credentials, connecting or retrying |
+| <img src="_static/led_renders/ultimate/advertising.svg" width="40" style="min-width:40px" alt="pulsing yellow"> | `ADVERTISING` | 4 | 30 | (100, 100, 0) yellow | pulse | BLE advertising (not connected) |
+| <img src="_static/led_renders/ultimate/idle.svg" width="40" style="min-width:40px" alt="pulsing green"> | `IDLE` | 3 | 15 | (0, 100, 0) green | pulse | idle / connected, nothing active |
+| <img src="_static/led_renders/ultimate/custom.svg" width="40" style="min-width:40px" alt="any colour"> | `CUSTOM` | 2 | 10 | caller-set | const / pulse / blink / one-shot | app drives it (see below) |
+
+Compared with Mudra Pro: what Mudra Pro calls a single `ERROR` state is split
+into `CHARGE_FAULT` and `BATTERY_LOW`; the firmware-update state is `DFU`
+(ID 11, **constant** purple) rather than Mudra Pro's `DFU_ACTIVE` (ID 10,
+pulse); and `EEPROM_UNINIT` and the three Wi-Fi states exist only on Mudra
+Ultimate. IDs 1–8 are the same on both models.
 
 `CHARGE_FAULT` outranks `BATTERY_FULL` (70) so a refused charge can't read
 as a finished one, but stays below `STARTUP` (75). `BATTERY_LOW` outranks
 `STREAMING` (50) so a capture that's about to be cut short says so, but sits
 below `CHARGING`/`BATTERY_FULL` (60/70) — a charger being attached takes
 precedence over the low-battery warning, by construction of the priority
-table rather than a special case at every call site. Every other state
-(`STARTUP` 75, `BATTERY_FULL` 70, `CHARGING` 60, `STREAMING` 50,
-`SENSOR_ON` 40, `ADVERTISING` 30, `IDLE` 15, `CUSTOM` 10) is identical to
-Mudra Pro's table above, including IDs.
+table rather than a special case at every call site.
 
-Two pairs share a color on both models and differ only by animation +
-priority: **`CHARGING` vs `BATTERY_FULL`** (blue+green; pulse vs. constant)
-and **`IDLE` vs `SENSOR_ON`** (green; pulse vs. constant) — Mudra Ultimate
-adds a third, **`CHARGE_FAULT` vs `BATTERY_LOW`** (red; constant vs. pulse).
+**Wi-Fi states blink; the others pulse or stay constant.** Wi-Fi sits below the
+sensor, charging and battery states, so while a sensor is on or streaming, or
+while the band charges, those show instead, and the Wi-Fi blink comes back
+afterwards. With Wi-Fi off, none of the three is shown. Each one stands for a
+group of the `state` values your `set_on_wifi_status` callback receives
+([CONNECTION.md §9](CONNECTION.md#9-wi-fi-mudra-ultimate-preview)):
+
+| Wi-Fi `state` | LED |
+|---|---|
+| `starting`, `listening`, `no_creds`, `connecting`, `retry` | `WIFI_TRYING` — blinking yellow |
+| `connected` | `WIFI_CONNECTED` — blinking green |
+| `auth_fail`, `hw_fault` | `WIFI_FAULT` — blinking red |
+| `off` | none |
+
+**While the band is in recovery mode** (during a firmware update, or after an
+interrupted one) its firmware isn't running, so none of the states above
+apply: the bootloader drives the LED itself — purple, **glowing** while it
+waits for an image and **constant** while one is being written. See
+[CONNECTION.md §6](CONNECTION.md#what-the-led-shows-during-an-update).
+
+Colour alone is ambiguous; the animation tells the look-alikes apart:
+
+| Colour | constant | pulse | blink | fast blink |
+|---|---|---|---|---|
+| red | `CHARGE_FAULT` | `BATTERY_LOW` | `WIFI_FAULT` | `EEPROM_UNINIT` |
+| green | `SENSOR_ON` | `IDLE` | `WIFI_CONNECTED` | — |
+| yellow | — | `ADVERTISING` | `WIFI_TRYING` | — |
+| blue+green | `BATTERY_FULL` | `CHARGING` | — | — |
+| purple | `DFU`; recovery mode, writing | recovery mode, waiting | — | — |
+
+Mudra Pro's look-alike pairs are the blue+green and green rows' first two
+columns: `CHARGING` vs `BATTERY_FULL` and `IDLE` vs `SENSOR_ON`.
 
 ### Controlling it (raw commands only)
 
@@ -208,9 +255,9 @@ on the wire), or as an ASCII line over USB-CDC with
 
 Close-ups of the status LED in the states shared by both models — the
 renders are zoomed to the LED recess; the rest of the band is cropped away.
-Pulsing states animate. (`DFU_ACTIVE`, `CHARGE_FAULT`, and `BATTERY_LOW`
-have no photographed render yet; `CUSTOM` has no fixed look, so it isn't
-shown either.)
+Pulsing states animate. (`DFU_ACTIVE` has no photographed render yet;
+`CUSTOM` has no fixed look, so it isn't shown either. Mudra Ultimate's own
+states follow in a second gallery below.)
 
 ```{raw} html
 <div class="led-grid">
@@ -261,6 +308,71 @@ shown either.)
          alt="Status LED in the IDLE state: pulsing green">
     <figcaption><span class="led-name">IDLE</span>
       <span class="led-anim led-anim--pulse">pulse</span></figcaption>
+  </figure>
+</div>
+```
+
+#### Mudra Ultimate-only states
+
+Animated previews of the states Mudra Pro doesn't have, including the two
+looks of recovery mode during a firmware update. They replay the firmware's
+timing; the colours approximate the LED rather than photograph it.
+
+```{raw} html
+<div class="led-grid">
+  <figure class="led-card" style="--led:#c04dff">
+    <img loading="lazy" src="_static/led_renders/ultimate/dfu.svg"
+         alt="Status LED, constant purple: update accepted, restarting into recovery">
+    <figcaption><span class="led-name">DFU</span>
+      <span class="led-anim">constant</span></figcaption>
+  </figure>
+  <figure class="led-card" style="--led:#c04dff">
+    <img loading="lazy" src="_static/led_renders/ultimate/loader_waiting.svg"
+         alt="Status LED, glowing purple: in recovery mode, waiting for an image">
+    <figcaption><span class="led-name">RECOVERY</span>
+      <span class="led-anim led-anim--pulse">glow</span></figcaption>
+  </figure>
+  <figure class="led-card" style="--led:#c04dff">
+    <img loading="lazy" src="_static/led_renders/ultimate/loader_writing.svg"
+         alt="Status LED, constant purple: in recovery mode, writing an image">
+    <figcaption><span class="led-name">RECOVERY</span>
+      <span class="led-anim">constant</span></figcaption>
+  </figure>
+  <figure class="led-card" style="--led:#ff3b30">
+    <img loading="lazy" src="_static/led_renders/ultimate/eeprom_uninit.svg"
+         alt="Status LED, fast-blinking red: ID memory not programmed">
+    <figcaption><span class="led-name">EEPROM_UNINIT</span>
+      <span class="led-anim led-anim--pulse">fast</span></figcaption>
+  </figure>
+  <figure class="led-card" style="--led:#ff3b30">
+    <img loading="lazy" src="_static/led_renders/ultimate/charge_fault.svg"
+         alt="Status LED, constant red: charger refusing to charge">
+    <figcaption><span class="led-name">CHARGE_FAULT</span>
+      <span class="led-anim">constant</span></figcaption>
+  </figure>
+  <figure class="led-card" style="--led:#ff3b30">
+    <img loading="lazy" src="_static/led_renders/ultimate/battery_low.svg"
+         alt="Status LED, pulsing red: battery low">
+    <figcaption><span class="led-name">BATTERY_LOW</span>
+      <span class="led-anim led-anim--pulse">pulse</span></figcaption>
+  </figure>
+  <figure class="led-card" style="--led:#ff3b30">
+    <img loading="lazy" src="_static/led_renders/ultimate/wifi_fault.svg"
+         alt="Status LED, blinking red: Wi-Fi wrong passphrase or hardware fault">
+    <figcaption><span class="led-name">WIFI_FAULT</span>
+      <span class="led-anim led-anim--pulse">blink</span></figcaption>
+  </figure>
+  <figure class="led-card" style="--led:#22c55e">
+    <img loading="lazy" src="_static/led_renders/ultimate/wifi_connected.svg"
+         alt="Status LED, blinking green: Wi-Fi connected">
+    <figcaption><span class="led-name">WIFI_CONNECTED</span>
+      <span class="led-anim led-anim--pulse">blink</span></figcaption>
+  </figure>
+  <figure class="led-card" style="--led:#d9a400">
+    <img loading="lazy" src="_static/led_renders/ultimate/wifi_trying.svg"
+         alt="Status LED, blinking yellow: Wi-Fi starting, connecting or retrying">
+    <figcaption><span class="led-name">WIFI_TRYING</span>
+      <span class="led-anim led-anim--pulse">blink</span></figcaption>
   </figure>
 </div>
 ```

@@ -7,8 +7,11 @@ from mudra_sdk.models.enums import (
     BtCmdStatus,
 )
 from mudra_sdk.models.cdc_device import CdcDevice
+from mudra_sdk.models.ultimate_wifi_link import WifiLinkStats
+from mudra_sdk.models.wifi_device import WifiDevice
 from ..service import BleService, MudraCharacteristicUUID
 from ..service.cdc_service import CdcService
+from ..service.wifi_service import WifiService
 from ..service.dfu_service import DfuService, find_recovery_ports
 from ..libs import load_library
 from ctypes import CDLL
@@ -28,6 +31,7 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
     _delegate: Optional[MudraDelegate] = None
     _ble_service: Optional[BleService] = None
     _cdc_service: Optional[CdcService] = None
+    _wifi_service: Optional[WifiService] = None
     _dfu_service: Optional[DfuService] = None
 
     _mudra_devices: dict[str, mudraDeviceModule.MudraDevice] = {}
@@ -48,6 +52,7 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
         self._load_native_library()
         self._ble_service = BleService(delegate=self)
         self._cdc_service = CdcService(delegate=self)
+        self._wifi_service = WifiService(delegate=self)
         self._dfu_service = DfuService()
         self._initialized = True
 
@@ -93,9 +98,15 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
         ``CdcService.query``.
         """
         kwargs = {} if timeout is None else {"timeout": timeout}
+        if device.transport == "wifi":
+            # Mudra Ultimate's Wi-Fi channel takes the same grammar over UDP.
+            return await self._wifi_service.query(device.as_wifi_device(), command, until=until, **kwargs)
         return await self._cdc_service.query(device.as_cdc_device(), command, until=until, **kwargs)
 
     async def send_cdc_ping(self, device: mudraDeviceModule.MudraDevice) -> None:
+        if device.transport == "wifi":
+            await self._wifi_service.ping(device.as_wifi_device())
+            return
         await self._cdc_service.ping(device.as_cdc_device())
 
     async def update_configuration(
@@ -104,7 +115,7 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
         enable: bool,
         data_type: FirmwareDataType,
     ) -> None:
-        if device.transport == "cdc":
+        if device.speaks_ascii:
             cmd = device._cdc_power_command(data_type)
             if cmd is None:
                 return
@@ -178,21 +189,29 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
         if device.transport == "cdc":
             await self._cdc_service.connect(device.as_cdc_device())
             return
+        if device.transport == "wifi":
+            await self._wifi_service.connect(device.as_wifi_device())
+            return
         await self._ble_service.connect(device)
 
     async def disconnect(self, device: mudraDeviceModule.MudraDevice):
-        if device.transport == "cdc":
+        if device.speaks_ascii:
             try:
                 await device.stop_streaming()
             except Exception as e:
-                logger.error(f"Failed to stop CDC streaming for {device.address}: {e}")
-            await self._cdc_service.disconnect(device.as_cdc_device())
+                logger.error(f"Failed to stop streaming for {device.address}: {e}")
+            if device.transport == "wifi":
+                await self._wifi_service.disconnect(device.as_wifi_device())
+            else:
+                await self._cdc_service.disconnect(device.as_cdc_device())
             return
         await self._ble_service.disconnect(device)
 
     async def is_connected(self, device: mudraDeviceModule.MudraDevice) -> bool:
         if device.transport == "cdc":
             return self._cdc_service.is_connected(device.as_cdc_device())
+        if device.transport == "wifi":
+            return self._wifi_service.is_connected(device.as_wifi_device())
         return self._ble_service.is_connected(device)
 
     ### ----------------------- Scan Methods ----------------------- ###
@@ -209,6 +228,33 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
     async def stop_scan_cdc(self):
         await self._cdc_service.stop_scanning()
 
+    async def scan_wifi(self):
+        """Listen for Mudra Ultimate Wi-Fi beacons (UDP 5001); each band heard
+        is announced through ``on_device_discovered`` as a device with
+        ``transport == "wifi"``. A band beacons every 3 s while it is on a
+        network and not streaming. Raises ``OSError`` if UDP 5001 can't be
+        bound. Not yet verified on a band."""
+        await self._wifi_service.scan()
+
+    async def stop_scan_wifi(self):
+        await self._wifi_service.stop_scanning()
+
+    async def find_wifi_device(self, ip: str) -> Optional[mudraDeviceModule.MudraDevice]:
+        """Look a Mudra Ultimate on Wi-Fi up by IP when its beacon can't be
+        heard (another subnet, a firewall, or a band already streaming).
+        Returns the device -- also announced through ``on_device_discovered``
+        -- or ``None`` if nothing answered."""
+        raw = await self._wifi_service.probe(ip)
+        return self._mudra_devices.get(raw.address) if raw else None
+
+    def get_wifi_link_stats(self, device: mudraDeviceModule.MudraDevice) -> Optional[WifiLinkStats]:
+        """Data datagrams received, lost and late per sensor on a Wi-Fi
+        connection, from the sequence number on every data datagram.
+        ``None`` when `device` isn't connected over Wi-Fi."""
+        if device.transport != "wifi":
+            return None
+        return self._wifi_service.link_stats(device.as_wifi_device())
+
     async def get_connected_devices(self) -> List[mudraDeviceModule.MudraDevice]:
         devices: List[mudraDeviceModule.MudraDevice] = []
 
@@ -219,7 +265,7 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
             if self._delegate:
                 self._delegate.on_device_discovered(mudra_device)
 
-        for cdc_device in self._cdc_service.get_connected_devices():
+        for cdc_device in self._cdc_service.get_connected_devices() + self._wifi_service.get_connected_devices():
             mudra_device = self._create_device(cdc_device)
             devices.append(mudra_device)
             if self._delegate:
@@ -281,6 +327,14 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
         if device_address in self._mudra_devices:
             self._mudra_devices[device_address].on_firmware_version_received(data)
 
+    def on_license_expired_received(self, device_address: str, data: bytes) -> None:
+        if device_address in self._mudra_devices:
+            self._mudra_devices[device_address].on_license_expired_received(data)
+
+    def on_wifi_frame_received(self, device_address: str, data: bytes) -> None:
+        if device_address in self._mudra_devices:
+            self._mudra_devices[device_address].on_wifi_frame_received(data)
+
     # --- Implementation of CdcServiceDelegate abstract methods ---
     def on_command_reply_received(self, device_address: str, line: str) -> None:
         """Fallback for a CONFIG-port line `CdcService._dispatch_reply`
@@ -289,6 +343,9 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
         `BleService._command_notification_handler`'s final `case _:`, which
         likewise just logs an unrecognized frame."""
         logger.debug(f"CDC reply from {device_address}: {line}")
+        if line.startswith("WIFI") and device_address in self._mudra_devices:
+            # Mudra Ultimate Wi-Fi status: WIFI? replies and WIFI_EVT pushes.
+            self._mudra_devices[device_address].on_wifi_line(line)
 
     # --- Implementation of MudraDelegate abstract methods ---
 
@@ -299,12 +356,19 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
         detected device gets."""
         return MudraUltimate if model == MudraModel.ULTIMATE else MudraPro
 
-    def _create_device(self, device: Union[BLEDevice, CdcDevice]) -> mudraDeviceModule.MudraDevice:
-        if device.address in self._mudra_devices:
-            return self._mudra_devices[device.address]
+    def _create_device(self, device: Union[BLEDevice, CdcDevice, WifiDevice]) -> mudraDeviceModule.MudraDevice:
+        existing = self._mudra_devices.get(device.address)
+        if existing is not None:
+            if isinstance(device, WifiDevice):
+                # A newer beacon or lookup of the same band: follow its IP
+                # and state for the next connect.
+                existing._wifi_device = device
+            return existing
         if isinstance(device, CdcDevice):
             device_class = self._device_class_for_model(device.model)
             mudra_device = device_class(cdc_device=device)
+        elif isinstance(device, WifiDevice):
+            mudra_device = MudraUltimate(wifi_device=device)  # only Ultimate has Wi-Fi
         else:
             # `.model` is stamped by BleService._on_device_detected via
             # MudraModel.from_ble_name() during scanning — but a device
@@ -329,29 +393,29 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
     def set_delegate(self, delegate: MudraDelegate):
         self._delegate = delegate
 
-    def on_device_discovered(self, device: Union[BLEDevice, CdcDevice]):
+    def on_device_discovered(self, device: Union[BLEDevice, CdcDevice, WifiDevice]):
         mudra_device = self._create_device(device)
         if self._delegate:
             self._delegate.on_device_discovered(mudra_device)
 
-    def on_mudra_device_disconnected(self, device: Union[BLEDevice, CdcDevice]):
+    def on_mudra_device_disconnected(self, device: Union[BLEDevice, CdcDevice, WifiDevice]):
         mudra_device = self._mudra_devices.get(device.address)
         if mudra_device and self._delegate:
             self._delegate.on_mudra_device_disconnected(mudra_device)
             mudra_device.handle_disconnection()
 
-    def on_mudra_device_disconnecting(self, device: Union[BLEDevice, CdcDevice]):
+    def on_mudra_device_disconnecting(self, device: Union[BLEDevice, CdcDevice, WifiDevice]):
         mudra_device = self._mudra_devices.get(device.address)
         if mudra_device and self._delegate:
             self._delegate.on_mudra_device_disconnecting(mudra_device)
 
-    async def on_mudra_device_connected(self, device: Union[BLEDevice, CdcDevice]):
+    async def on_mudra_device_connected(self, device: Union[BLEDevice, CdcDevice, WifiDevice]):
         mudra_device = self._mudra_devices.get(device.address)
         if mudra_device is None:
             return
         if self._delegate:
             self._delegate.on_mudra_device_connected(mudra_device)
-        if mudra_device.transport == "cdc":
+        if mudra_device.speaks_ascii:
             # CDC has no GATT-discovery step to hang the initial status
             # queries off of, and needs an explicit global START to make the
             # DATA port stream at all (BLE has neither requirement).
@@ -369,12 +433,12 @@ class Mudra(BleServiceDelegate, CdcServiceDelegate):
             except Exception as e:
                 logger.error(f"Failed to start CDC streaming for {device.address}: {e}")
 
-    def on_mudra_device_connecting(self, device: Union[BLEDevice, CdcDevice]):
+    def on_mudra_device_connecting(self, device: Union[BLEDevice, CdcDevice, WifiDevice]):
         mudra_device = self._mudra_devices.get(device.address)
         if mudra_device and self._delegate:
             self._delegate.on_mudra_device_connecting(mudra_device)
 
-    def on_mudra_device_connection_failed(self, device: Union[BLEDevice, CdcDevice], error: str):
+    def on_mudra_device_connection_failed(self, device: Union[BLEDevice, CdcDevice, WifiDevice], error: str):
         mudra_device = self._mudra_devices.get(device.address)
         if mudra_device and self._delegate:
             self._delegate.on_mudra_device_connection_failed(mudra_device, error)

@@ -225,6 +225,19 @@ class BleServiceDelegate(ABC):
     def on_firmware_version_received(self, device_address: str, data: bytes):
         pass
 
+    @abstractmethod
+    def on_license_expired_received(self, device_address: str, data: bytes):
+        """Unsolicited licence-expiry push, as the binary
+        ``[0xF0, 0x00, 0x0B, expired_tier, expires_at u32 LE]`` frame (CDC
+        re-encodes its ``LICENSE_EXPIRED`` line into the same frame)."""
+        pass
+
+    def on_wifi_frame_received(self, device_address: str, data: bytes):
+        """Any Mudra Ultimate ``0xB0`` (Wi-Fi) frame -- a status ack
+        ``[0xF0, 0xB0, status]`` or the state frame ``[0xF0, 0xB0, 0x01, ..]``,
+        which is also pushed unsolicited. Not abstract: Pro has no Wi-Fi."""
+        pass
+
 
 # --- Implementation of CdcServiceDelegate abstract methods ---
 # Mirrors BleServiceDelegate's lifecycle/data method names so a future
@@ -282,5 +295,12 @@ class CdcServiceDelegate(ABC):
 
     @abstractmethod
     def on_firmware_version_received(self, device_address: str, data: bytes):
+        pass
+
+    @abstractmethod
+    def on_license_expired_received(self, device_address: str, data: bytes):
+        """Unsolicited licence-expiry push, as the binary
+        ``[0xF0, 0x00, 0x0B, expired_tier, expires_at u32 LE]`` frame (CDC
+        re-encodes its ``LICENSE_EXPIRED`` line into the same frame)."""
         pass
 

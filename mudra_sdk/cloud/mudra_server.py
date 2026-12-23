@@ -739,11 +739,12 @@ class MudraServer(RequestInterceptorDelegate):
 
     def get_pro_license(self, serial: Optional[str] = None) -> Optional[bytes]:
         """Fetch the server-issued device-license token (POST license/getLicense).
-        The server returns a device-bound token for the account's tier; pass
-        ``serial`` to bind it to this device (omit for a wildcard/dev token —
-        used when the serial can't be read, e.g. over BLE). Returns the opaque
-        token bytes to relay to the device, or None if the server returned no
-        token."""
+        One method for Mudra Pro and Mudra Ultimate: pass the device's
+        ``serial`` (13 or 15 characters) and the server mints an 80-byte token
+        carrying its last 5 digits, which the device binds on; a serial that
+        doesn't end in 5 digits is rejected. Omit it for an all-zero wildcard
+        token that any device accepts. Returns the opaque token bytes to relay
+        to the device, or None if the server returned no token."""
         body: Dict[str, Any] = {"encryptionMethod": "PRO"}
         if serial:
             body["serial"] = serial

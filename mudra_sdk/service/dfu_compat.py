@@ -1,24 +1,20 @@
 """Pre-upload compatibility check for a firmware image.
 
-Mudra Ultimate 1.1.0 moved to a new flash layout ("option-b-v1") behind a
-new bootloader (``mudra-loader-2``). A firmware update never replaces the
-bootloader, so the two layouts don't mix:
+A firmware update never replaces the band's bootloader, so an image must be
+built for the bootloader the band already has. Mudra Ultimate has two:
 
-- a new-layout image on a band that still has the old (legacy) bootloader
-  must never be uploaded -- that band needs factory programming first;
-- the new bootloader installs only images that carry a version-2
-  compatibility record for its own product and layout, and the running
-  firmware refuses to stage an image whose ``radio`` isn't its own.
+- the original two-slot bootloader (firmware up to 1.0.3), whose images
+  carry no marker;
+- the single-slot bootloader (1.0.4 and later, 1.1.0.0 included), which
+  boots only images carrying the signed marker ``map=single-1792k-s20k``
+  (protected TLV ``0xa9``).
 
-The firmware build signs that record into the image as protected TLV
-``0xa9``, an ASCII ``k=v,k=v`` string such as
-``v=2,product=mudra_ultimate,radio=ble,profile=customer,map=option-b-v1,...``.
-The running firmware answers the SMP OS bootloader-info command with
-``{"query":"loader"}`` -> ``{"loader":"<id>"}`` and ``{"query":"compat"}`` ->
-``{"compat":"<record>"}``. See mudra_ultimate's ``docs/dfu.md``
-("Signed compatibility record"), which asks the host for exactly this check.
-Images and bands from before the record existed carry none, and the check
-lets them through as before.
+The running firmware reports which one it has through the SMP OS
+bootloader-info command (``mode`` 0 = single application slot). The check
+also handles a version-2 compatibility record in the same TLV (``k=v,...``)
+together with ``{"query":"loader"}`` / ``{"query":"compat"}`` answers from
+the running firmware; no released firmware uses that path. Images and bands
+without any marker pass as before.
 """
 
 import struct
