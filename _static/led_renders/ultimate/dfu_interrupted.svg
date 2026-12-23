@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 794 214" width="794" height="214">
+<rect width="794" height="214" rx="16" fill="#1f2226"/>
+<text x="18" y="30" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#e8eaed">Interrupted update - the band falls back to recovery mode</text>
+<rect x="18" y="46" width="170" height="150" rx="12" fill="#2c2f33"/>
+<defs><radialGradient id="f0d" cx="0.4" cy="0.35"><stop offset="0" stop-color="#5d6168"/><stop offset="1" stop-color="#34373c"/></radialGradient></defs>
+<defs><radialGradient id="f0g"><stop offset="0" stop-color="#c04dff" stop-opacity="0.85"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+<circle cx="103.0" cy="100" r="20.0" fill="#17191c" stroke="#3b3f45" stroke-width="1.5"/>
+<circle cx="103.0" cy="100" r="11.0" fill="url(#f0d)"/>
+<g opacity="1"><circle cx="103.0" cy="100" r="36.0" fill="url(#f0g)"/><circle cx="103.0" cy="100" r="11.0" fill="#c04dff"/><circle cx="100.0" cy="97.0" r="4.0" fill="#fff" opacity="0.55"/></g>
+<text x="103.0" y="160" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#e8eaed">Writing the image</text>
+<text x="103.0" y="180" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" fill="#a9b0b8">constant purple</text>
+<path d="M192 100 h16 m-6 -6 l6 6 l-6 6" fill="none" stroke="#7d848c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="214" y="46" width="170" height="150" rx="12" fill="#2c2f33"/>
+<defs><radialGradient id="f1d" cx="0.4" cy="0.35"><stop offset="0" stop-color="#5d6168"/><stop offset="1" stop-color="#34373c"/></radialGradient></defs>
+<defs><radialGradient id="f1g"><stop offset="0" stop-color="#c04dff" stop-opacity="0.85"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+<circle cx="299.0" cy="100" r="20.0" fill="#17191c" stroke="#3b3f45" stroke-width="1.5"/>
+<circle cx="299.0" cy="100" r="11.0" fill="url(#f1d)"/>
+<g opacity="1"><circle cx="299.0" cy="100" r="36.0" fill="url(#f1g)"/><circle cx="299.0" cy="100" r="11.0" fill="#c04dff"/><circle cx="296.0" cy="97.0" r="4.0" fill="#fff" opacity="0.55"/></g>
+<text x="299.0" y="160" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#e8eaed">Cable pulled</text>
+<text x="299.0" y="180" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" fill="#a9b0b8">still constant for 3 s</text>
+<path d="M388 100 h16 m-6 -6 l6 6 l-6 6" fill="none" stroke="#7d848c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="410" y="46" width="170" height="150" rx="12" fill="#2c2f33"/>
+<defs><radialGradient id="f2d" cx="0.4" cy="0.35"><stop offset="0" stop-color="#5d6168"/><stop offset="1" stop-color="#34373c"/></radialGradient></defs>
+<defs><radialGradient id="f2g"><stop offset="0" stop-color="#c04dff" stop-opacity="0.85"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+<circle cx="495.0" cy="100" r="20.0" fill="#17191c" stroke="#3b3f45" stroke-width="1.5"/>
+<circle cx="495.0" cy="100" r="11.0" fill="url(#f2d)"/>
+<g opacity="1"><animate attributeName="opacity" values="0.03;1;0.03" keyTimes="0;0.5;1" dur="2s" repeatCount="indefinite"/><circle cx="495.0" cy="100" r="36.0" fill="url(#f2g)"/><circle cx="495.0" cy="100" r="11.0" fill="#c04dff"/><circle cx="492.0" cy="97.0" r="4.0" fill="#fff" opacity="0.55"/></g>
+<text x="495.0" y="160" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#e8eaed">Back in recovery</text>
+<text x="495.0" y="180" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" fill="#a9b0b8">glowing purple, no app</text>
+<path d="M584 100 h16 m-6 -6 l6 6 l-6 6" fill="none" stroke="#7d848c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="606" y="46" width="170" height="150" rx="12" fill="#2c2f33"/>
+<defs><radialGradient id="f3d" cx="0.4" cy="0.35"><stop offset="0" stop-color="#5d6168"/><stop offset="1" stop-color="#34373c"/></radialGradient></defs>
+<defs><radialGradient id="f3g"><stop offset="0" stop-color="#c04dff" stop-opacity="0.85"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+<circle cx="691.0" cy="100" r="20.0" fill="#17191c" stroke="#3b3f45" stroke-width="1.5"/>
+<circle cx="691.0" cy="100" r="11.0" fill="url(#f3d)"/>
+<g opacity="1"><circle cx="691.0" cy="100" r="36.0" fill="url(#f3g)"/><circle cx="691.0" cy="100" r="11.0" fill="#c04dff"/><circle cx="688.0" cy="97.0" r="4.0" fill="#fff" opacity="0.55"/></g>
+<text x="691.0" y="160" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#e8eaed">Update run again</text>
+<text x="691.0" y="180" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" fill="#a9b0b8">writes, then boots</text>
+</svg>
